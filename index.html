@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Turbo Rush 3D — Arcade Highway Racer</title>
+  <link rel="stylesheet" href="/src/styles/main.css" />
+</head>
+<body>
+  <div id="app">
+    <canvas id="game-canvas"></canvas>
+
+    <!-- Top-right quick utility bar visible on menus -->
+    <div id="menu-topbar" class="topbar">
+      <div class="brand-chip">
+        <span class="brand-dot"></span>
+        <span>TURBO RUSH 3D</span>
+      </div>
+      <div class="topbar-right">
+        <button id="btn-open-account" class="btn btn-ghost btn-sm" title="Google Sign-In &amp; Save/Load">👤 <span id="topbar-account-name">Guest</span></button>
+        <div class="credit-pill" title="Earned Credits">
+          <span class="coin-icon">CR</span>
+          <span id="menu-credits">0</span>
+        </div>
+        <button id="btn-mute-menu" class="icon-btn" title="Toggle Sound (M)">🔊</button>
+      </div>
+    </div>
+
+    <!-- FIRST-SCREEN GOOGLE SIGN-IN GATE -->
+    <section id="screen-signin" class="overlay-screen active">
+      <div class="menu-hero card-glass" style="max-width:520px;text-align:center;">
+        <div class="hero-badge">ACCOUNT REQUIRED</div>
+        <h1>TURBO RUSH <span class="accent">3D</span></h1>
+        <p class="hero-sub">
+          Sign in with your Google account to load your saved progress, garage, and rankings across web &amp; mobile. Passwords are never requested or stored.
+        </p>
+        <div id="signin-gate-body" style="margin-top:16px;"></div>
+      </div>
+    </section>
+
+    <!-- MAIN MENU -->
+    <section id="screen-menu" class="overlay-screen">
+      <div class="menu-hero card-glass">
+        <div class="hero-badge">ARCADE 3D RACER</div>
+        <h1>TURBO RUSH <span class="accent">3D</span></h1>
+        <p class="hero-sub">
+          Weave through highway traffic, rack up near-miss combos, switch between chase &amp; cockpit views, and upgrade your ride.
+        </p>
+
+        <div class="selection-summary">
+          <div class="summary-tile">
+            <span class="summary-label">ACTIVE CAR</span>
+            <strong id="menu-selected-car">Apex GT</strong>
+          </div>
+          <div class="summary-tile">
+            <span class="summary-label">SELECTED EVENT</span>
+            <strong id="menu-selected-track">Sunset Coast Loop</strong>
+          </div>
+        </div>
+
+        <div class="control-mode-box">
+          <div class="control-mode-header">
+            <span class="summary-label">CONTROL MODE</span>
+            <span id="menu-device-hint" class="device-hint">Auto-detected: PC</span>
+          </div>
+          <div class="mode-toggle-group" role="group" aria-label="Control Mode">
+            <button id="btn-mode-pc" class="mode-btn active" type="button">🖥️ PC (Keyboard &amp; Mouse)</button>
+            <button id="btn-mode-mobile" class="mode-btn" type="button">📱 Mobile (Touch)</button>
+          </div>
+        </div>
+
+        <div class="menu-actions">
+          <button id="btn-quick-race" class="btn btn-primary btn-lg">🏁 CAREER RACE</button>
+          <div class="menu-secondary-row">
+            <button id="btn-open-garage" class="btn btn-secondary">🚗 GARAGE (30 CARS)</button>
+            <button id="btn-open-events" class="btn btn-secondary">🗺️ CAREER (31 TRACKS)</button>
+          </div>
+          <div class="menu-secondary-row">
+            <button id="btn-distance-mode" class="btn btn-secondary">🛣️ DISTANCE MODE</button>
+            <button id="btn-open-leaderboard" class="btn btn-secondary">🏆 GLOBAL RANKINGS</button>
+          </div>
+          <div class="menu-secondary-row">
+            <button id="btn-open-online" class="btn btn-secondary">🌐 ONLINE RACING <span id="badge-online-lock" class="lock-tag">🔒 Lv.15</span></button>
+            <button id="btn-open-world" class="btn btn-secondary">🌃 OPEN WORLD <span id="badge-ow-lock" class="lock-tag">🔒 Race 31</span></button>
+          </div>
+          <button id="btn-open-settings" class="btn btn-ghost">⚙️ GRAPHICS &amp; AUDIO SETTINGS</button>
+        </div>
+
+        <div id="controls-guide-pc" class="controls-strip">
+          <span><kbd>W</kbd>/<kbd>↑</kbd> Gas</span>
+          <span><kbd>S</kbd>/<kbd>↓</kbd> Brake</span>
+          <span><kbd>A</kbd><kbd>D</kbd>/<kbd>←</kbd><kbd>→</kbd> Steer</span>
+          <span><kbd>Space</kbd> Handbrake</span>
+          <span><kbd>V</kbd> Camera</span>
+          <span><kbd>Q</kbd>/<kbd>E</kbd>/Drag Look</span>
+          <span><kbd>B</kbd> Rear View</span>
+          <span><kbd>Esc</kbd> Pause</span>
+        </div>
+
+        <div id="controls-guide-mobile" class="controls-strip hidden">
+          <span><strong>◀ / ▶</strong> Steer</span>
+          <span><strong>GAS / BRAKE</strong> Pedals</span>
+          <span><strong>DRIFT</strong> Handbrake</span>
+          <span><strong>⟲ / REAR / ⟳</strong> or Drag Look</span>
+          <span><strong>📷 / ⏸</strong> Top Bar</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- GARAGE & UPGRADES SCREEN -->
+    <section id="screen-garage" class="overlay-screen">
+      <div class="panel-wide card-glass">
+        <div class="panel-header">
+          <div>
+            <h2>GARAGE &amp; UPGRADES</h2>
+            <p class="panel-sub">Select your car or spend Credits to boost performance across all cars.</p>
+          </div>
+          <button id="btn-garage-back" class="btn btn-ghost">← Back to Menu</button>
+        </div>
+
+        <div class="garage-grid">
+          <div class="garage-col">
+            <h3>SELECT CAR</h3>
+            <div id="car-list" class="car-list"></div>
+          </div>
+
+          <div class="garage-col">
+            <h3>WORKSHOP UPGRADES</h3>
+            <div id="upgrade-list" class="upgrade-list"></div>
+
+            <div class="garage-footer-actions">
+              <button id="btn-garage-race" class="btn btn-primary">🏁 RACE THIS CAR</button>
+              <button id="btn-reset-save" class="btn btn-danger-outline" title="Reset credits and unlocks">Reset Save</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- EVENTS / TRACK SELECTION SCREEN -->
+    <section id="screen-events" class="overlay-screen">
+      <div class="panel-wide card-glass">
+        <div class="panel-header">
+          <div>
+            <h2>SELECT EVENT</h2>
+            <p class="panel-sub">Pick a circuit. Higher difficulty tracks bring faster traffic and bigger payouts.</p>
+          </div>
+          <button id="btn-events-back" class="btn btn-ghost">← Back to Menu</button>
+        </div>
+
+        <div id="track-list" class="track-list"></div>
+      </div>
+    </section>
+
+    <!-- DISTANCE MODE / GLOBAL LEADERBOARD SCREEN -->
+    <section id="screen-leaderboard" class="overlay-screen">
+      <div class="panel-wide card-glass">
+        <div class="panel-header">
+          <div>
+            <h2>WORLDWIDE DISTANCE LEADERBOARD</h2>
+            <p class="panel-sub" id="lb-status-text">Real player rankings validated by Project Sentinel.</p>
+          </div>
+          <button id="btn-lb-back" class="btn btn-ghost">← Back to Menu</button>
+        </div>
+
+        <div class="lb-toolbar">
+          <div class="lb-tabs" id="lb-tabs">
+            <button class="btn btn-ghost lb-tab active" data-cat="distance">Distance</button>
+            <button class="btn btn-ghost lb-tab" data-cat="best_times">Best Times</button>
+            <button class="btn btn-ghost lb-tab" data-cat="wins">Most Wins</button>
+            <button class="btn btn-ghost lb-tab" data-cat="xp">Highest XP</button>
+            <button class="btn btn-ghost lb-tab" data-cat="overall">Overall Rank</button>
+          </div>
+          <div class="lb-filters">
+            <input id="lb-search" class="ui-input" type="text" placeholder="Search player..." />
+            <select id="lb-country" class="ui-input">
+              <option value="">All Countries</option>
+              <option value="US">🇺🇸 US</option>
+              <option value="GB">🇬🇧 GB</option>
+              <option value="DE">🇩🇪 DE</option>
+              <option value="JP">🇯🇵 JP</option>
+              <option value="PK">🇵🇰 PK</option>
+              <option value="CA">🇨🇦 CA</option>
+            </select>
+            <button id="btn-lb-refresh" class="btn btn-secondary">↻ Refresh</button>
+          </div>
+        </div>
+
+        <div id="lb-personal-summary" class="selection-summary"></div>
+        <div id="lb-table-wrap" class="lb-table-wrap"></div>
+      </div>
+    </section>
+
+    <!-- ONLINE RACING LOBBY SCREEN -->
+    <section id="screen-online" class="overlay-screen">
+      <div class="panel-wide card-glass">
+        <div class="panel-header">
+          <div>
+            <h2>ONLINE MULTIPLAYER RACING</h2>
+            <p class="panel-sub">2–5 Human Players • Solid Vehicle Collisions • Bot Grid Fill • Project Sentinel Protected</p>
+          </div>
+          <button id="btn-online-back" class="btn btn-ghost">← Back to Menu</button>
+        </div>
+        <div id="online-body" class="online-body"></div>
+      </div>
+    </section>
+
+    <!-- GRAPHICS & AUDIO SETTINGS SCREEN -->
+    <section id="screen-settings" class="overlay-screen">
+      <div class="panel-wide card-glass">
+        <div class="panel-header">
+          <div>
+            <h2>GRAPHICS, AUDIO &amp; PROFILE SETTINGS</h2>
+            <p class="panel-sub">Tune visual quality for your hardware or configure your global display name.</p>
+          </div>
+          <button id="btn-settings-back" class="btn btn-ghost">← Back to Menu</button>
+        </div>
+        <div id="settings-body" class="garage-grid"></div>
+      </div>
+    </section>
+
+    <!-- ACCOUNT, GOOGLE SIGN-IN & SAVE/LOAD SCREEN -->
+    <section id="screen-account" class="overlay-screen">
+      <div class="panel-wide card-glass">
+        <div class="panel-header">
+          <div>
+            <h2>ACCOUNT &amp; SAVE MANAGEMENT</h2>
+            <p class="panel-sub">Sign in with Google to keep your own separate save file. Passwords are never requested or stored.</p>
+          </div>
+          <button id="btn-account-back" class="btn btn-ghost">← Back to Menu</button>
+        </div>
+        <div id="account-body" class="garage-grid"></div>
+      </div>
+    </section>
+
+    <!-- OWNER-ONLY DEVELOPER & SENTINEL PORTAL (Server-Authenticated, Hidden from Normal Players) -->
+    <section id="screen-owner" class="overlay-screen">
+      <div class="panel-wide card-glass">
+        <div class="panel-header">
+          <div>
+            <h2>OWNER DEVELOPER &amp; SENTINEL PORTAL</h2>
+            <p class="panel-sub">Server-authenticated via OWNER_ADMIN_TOKEN. Test actions are excluded from public rankings.</p>
+          </div>
+          <button id="btn-owner-back" class="btn btn-ghost">✕ Close</button>
+        </div>
+        <div id="owner-body"></div>
+      </div>
+    </section>
+
+    <!-- OPEN-WORLD HUD -->
+    <div id="openworld-hud" class="hud hidden">
+      <div class="hud-top">
+        <div class="hud-left-group">
+          <div class="hud-pill">
+            <span class="hud-label">DISTRICT</span>
+            <strong id="ow-district">Downtown Core</strong>
+          </div>
+          <div class="hud-pill">
+            <span class="hud-label">WANTED</span>
+            <strong id="ow-wanted" style="color:#facc15;">☆☆☆☆☆</strong>
+          </div>
+          <div class="hud-pill">
+            <span class="hud-label">HEALTH / STAMINA</span>
+            <strong id="ow-vitals">100% / 100%</strong>
+          </div>
+        </div>
+        <div class="hud-center-group">
+          <div id="ow-mission-banner" class="event-banner">Mission Active</div>
+        </div>
+        <div class="hud-right-group">
+          <button id="btn-ow-toggle-car" class="btn-hud">🚗 Enter/Exit (F)</button>
+          <button id="btn-ow-pause" class="btn-hud btn-hud-pause">⏸ Pause</button>
+        </div>
+      </div>
+
+      <div id="ow-busted-warning" class="hud-toast crash hidden">⚠️ POLICE CLOSING IN — MOVE VEHICLE! BUSTED IN <span id="ow-busted-sec">10.0</span>s</div>
+
+      <div class="hud-bottom">
+        <div class="speed-cluster">
+          <div class="speed-card">
+            <div class="speed-value-row">
+              <span id="ow-speed">0</span>
+              <span class="speed-unit">KM/H</span>
+            </div>
+            <div class="hud-controls-mini">WASD Move/Drive • Shift Sprint • Space Jump/Drift • C Crouch • F Enter/Exit Car</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- RACE HUD -->
+    <div id="race-hud" class="hud hidden">
+      <div class="hud-top">
+        <div class="hud-left-group">
+          <div class="hud-pill hud-pos">
+            <span class="hud-label">POS</span>
+            <strong id="hud-position">1st / 4</strong>
+          </div>
+          <div class="hud-pill hud-lap">
+            <span class="hud-label">LAP</span>
+            <strong id="hud-lap">1 / 2</strong>
+            <span id="hud-progress" class="hud-sub">0%</span>
+          </div>
+          <div class="hud-pill hud-time">
+            <span class="hud-label">TIME</span>
+            <strong id="hud-timer">00:00.0</strong>
+          </div>
+        </div>
+
+        <div class="hud-center-group">
+          <div id="hud-event-name" class="event-banner">Sunset Coast Loop</div>
+        </div>
+
+        <div class="hud-right-group">
+          <div class="hud-pill hud-credits">
+            <span class="hud-label">RACE CR</span>
+            <strong id="hud-score">+0</strong>
+          </div>
+          <button id="btn-camera-toggle" class="btn-hud" title="Switch Camera (V)">
+            📷 <span id="hud-camera-label">Chase</span> <kbd class="pc-only-kbd">V</kbd>
+          </button>
+          <button id="btn-mute-hud" class="btn-hud btn-hud-icon" title="Mute / Unmute (M)">🔊</button>
+          <button id="btn-pause" class="btn-hud btn-hud-pause" title="Pause (Esc)">⏸ Pause</button>
+        </div>
+      </div>
+
+      <!-- Near-miss & status toast -->
+      <div id="hud-toast" class="hud-toast hidden">NEAR MISS! +150 CR</div>
+
+      <!-- Bottom HUD -->
+      <div class="hud-bottom">
+        <div class="minimap-box">
+          <canvas id="minimap-canvas" width="150" height="150"></canvas>
+          <span class="minimap-tag">TRACK MAP</span>
+        </div>
+
+        <div class="speed-cluster">
+          <div id="hud-drift-badge" class="drift-badge hidden">HANDBRAKE DRIFT</div>
+          <div class="speed-card">
+            <div class="speed-value-row">
+              <span id="hud-speed">0</span>
+              <span class="speed-unit">KM/H</span>
+            </div>
+            <div class="speed-bar-track">
+              <div id="hud-speed-bar" class="speed-bar-fill"></div>
+            </div>
+            <div class="hud-controls-mini">W/S Drive • A/D Steer • Space Drift • V Cam • Q/E/Drag Look • B Rear</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Mobile Touch Controls (shown only in Mobile mode) -->
+      <div id="mobile-controls" class="mobile-controls hidden" aria-label="Touch Driving Controls">
+        <div class="touch-cluster touch-left">
+          <div class="touch-look-row">
+            <button class="touch-btn touch-look" data-action="lookLeft" type="button" aria-label="Look Left">⟲</button>
+            <button class="touch-btn touch-look touch-look-wide" data-action="lookBack" type="button" aria-label="Rear View">REAR</button>
+            <button class="touch-btn touch-look" data-action="lookRight" type="button" aria-label="Look Right">⟳</button>
+          </div>
+          <div class="touch-steer-row">
+            <button class="touch-btn touch-steer" data-action="left" type="button" aria-label="Steer Left">◀</button>
+            <button class="touch-btn touch-steer" data-action="right" type="button" aria-label="Steer Right">▶</button>
+          </div>
+        </div>
+
+        <div class="touch-cluster touch-right">
+          <button class="touch-btn touch-drift" data-action="handbrake" type="button" aria-label="Handbrake Drift">DRIFT</button>
+          <div class="touch-pedal-row">
+            <button class="touch-btn touch-pedal touch-brake" data-action="down" type="button" aria-label="Brake or Reverse">
+              <span class="pedal-icon">▼</span>
+              <span class="pedal-label">BRAKE</span>
+            </button>
+            <button class="touch-btn touch-pedal touch-gas" data-action="up" type="button" aria-label="Accelerate">
+              <span class="pedal-icon">▲</span>
+              <span class="pedal-label">GAS</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- COUNTDOWN OVERLAY -->
+    <div id="countdown-overlay" class="countdown-overlay hidden">
+      <div id="countdown-text" class="countdown-text">3</div>
+    </div>
+
+    <!-- PAUSE MODAL -->
+    <section id="screen-pause" class="overlay-screen modal-dim">
+      <div class="modal-card card-glass">
+        <h2>RACE PAUSED</h2>
+        <p class="modal-sub" id="pause-track-label">Sunset Coast Loop</p>
+        <div class="modal-actions">
+          <button id="btn-resume" class="btn btn-primary">▶ Resume Race</button>
+          <button id="btn-pause-mode" class="btn btn-secondary">Controls: PC (Switch to Mobile)</button>
+          <button id="btn-pause-dual-mode" class="btn btn-secondary">Portrait Dual Mode: OFF</button>
+          <button id="btn-pause-restart" class="btn btn-secondary">↻ Restart Race</button>
+          <button id="btn-pause-end-distance" class="btn btn-secondary hidden">🏁 End Distance Run &amp; Bank Score</button>
+          <button id="btn-pause-quit" class="btn btn-danger-outline">✕ Quit to Menu</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- RESULTS MODAL -->
+    <section id="screen-results" class="overlay-screen modal-dim">
+      <div class="modal-card results-card card-glass">
+        <div class="results-badge" id="results-badge">RACE COMPLETE</div>
+        <h2 id="results-place">1ST PLACE!</h2>
+        <p class="modal-sub" id="results-subtitle">Awesome driving on Sunset Coast Loop</p>
+
+        <div class="results-breakdown">
+          <div class="result-row">
+            <span>Finish Time</span>
+            <strong id="res-time">01:12.4</strong>
+          </div>
+          <div class="result-row">
+            <span>Near Misses</span>
+            <strong id="res-nearmisses">0</strong>
+          </div>
+          <div class="result-row">
+            <span>Position Prize</span>
+            <strong id="res-prize">+400 CR</strong>
+          </div>
+          <div class="result-row">
+            <span>Near-Miss Bonus</span>
+            <strong id="res-bonus">+0 CR</strong>
+          </div>
+          <div class="result-row total">
+            <span>Total Earned</span>
+            <strong id="res-total">+400 CR</strong>
+          </div>
+        </div>
+
+        <div class="modal-actions">
+          <button id="btn-results-next" class="btn btn-primary hidden">⏭️ Next Race</button>
+          <button id="btn-results-restart" class="btn btn-primary">↻ Race Again</button>
+          <button id="btn-results-garage" class="btn btn-secondary">🔧 Upgrade in Garage</button>
+          <button id="btn-results-menu" class="btn btn-ghost">Main Menu</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
