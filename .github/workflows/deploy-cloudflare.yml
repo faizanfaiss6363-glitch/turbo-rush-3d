@@ -1,8 +1,6 @@
 name: Deploy Turbo Rush 3D to Cloudflare
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 jobs:
@@ -24,15 +22,13 @@ jobs:
           VITE_WORKER_API_URL: ${{ vars.VITE_WORKER_API_URL }}
         run: npm run build
 
-      - name: Deploy Worker & Durable Objects (if CLOUDFLARE_API_TOKEN is set)
-        if: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
+      - name: Deploy Worker & Durable Objects
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 
-      - name: Deploy Frontend to Cloudflare Pages (if CLOUDFLARE_API_TOKEN is set)
-        if: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
+      - name: Deploy Frontend to Cloudflare Pages
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
