@@ -314,7 +314,8 @@ export class DistanceModeEngine {
     const steerInput = (input.left ? 1 : 0) - (input.right ? 1 : 0);
     const handbrake = Boolean(input.handbrake);
 
-    this.steerAngle += (steerInput - this.steerAngle) * Math.min(1, dt * 11);
+    // Smooth progressive steering ramp so taps make clean lane changes
+    this.steerAngle += (steerInput - this.steerAngle) * Math.min(1, dt * 6.5);
 
     // Distance-based speed boost challenge (+up to 15% top speed at high distance)
     const km = this.distanceMeters / 1000;
@@ -336,27 +337,35 @@ export class DistanceModeEngine {
     }
     this.speed = Math.max(-14, Math.min(effectiveTopSpeed, this.speed));
 
-    const speedFactor = Math.min(1, Math.abs(this.speed) / 12);
+    const speedFactor = Math.min(1, Math.abs(this.speed) / 14);
+    const highSpeedStability = 1 - Math.min(0.45, (Math.abs(this.speed) / effectiveTopSpeed) * 0.45);
     const revSign = this.speed >= -0.2 ? 1 : -1;
     this.drifting = Boolean(handbrake && Math.abs(this.speed) > 14 && Math.abs(steerInput) > 0.1);
-    const yawRate = this.steerAngle * 2.0 * this.stats.handling * speedFactor * (this.drifting ? 1.4 : 1.0) * revSign;
-    this.yaw = Math.max(-0.72, Math.min(0.72, this.yaw + yawRate * dt));
-    // Gentle self-centering when not steering
+    const yawRate =
+      this.steerAngle *
+      1.15 *
+      this.stats.handling *
+      speedFactor *
+      highSpeedStability *
+      (this.drifting ? 1.3 : 1.0) *
+      revSign;
+    this.yaw = Math.max(-0.42, Math.min(0.42, this.yaw + yawRate * dt));
+    // Smooth self-centering back straight down the highway when not steering
     if (Math.abs(steerInput) < 0.05) {
-      this.yaw *= Math.pow(0.2, dt);
+      this.yaw *= Math.pow(0.06, dt);
     }
 
     const fwd = new THREE.Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw));
     this.pos.addScaledVector(fwd, this.speed * dt);
     this.distanceMeters = Math.max(this.distanceMeters, this.pos.z);
 
-    // Guardrail collision
+    // Guardrail collision (gentle scrape penalty)
     const maxX = ROAD_HALF_WIDTH - 1.1;
     if (Math.abs(this.pos.x) > maxX) {
       this.pos.x = Math.sign(this.pos.x) * maxX;
-      this.yaw *= -0.35;
-      this.speed *= 0.85;
-      this.applyCrashDamage(14);
+      this.yaw *= -0.25;
+      this.speed *= 0.88;
+      this.applyCrashDamage(8);
     }
 
     // Stream road chunks ahead
