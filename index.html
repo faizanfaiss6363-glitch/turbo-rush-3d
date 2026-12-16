@@ -9,6 +9,18 @@
 <body>
   <div id="app">
     <canvas id="game-canvas"></canvas>
+    <div id="speed-lines-overlay" class="speed-lines-overlay"></div>
+    <div id="hud-flash" class="hud-flash"></div>
+
+    <!-- INITIAL LOADING SCREEN -->
+    <div id="loading-screen" class="loading-screen">
+      <div class="loading-card card-glass">
+        <div class="hero-badge">TURBO RUSH 3D</div>
+        <h2>LOADING GARAGE &amp; WORLD</h2>
+        <div class="loading-bar-track"><div id="loading-bar-fill" class="loading-bar-fill" style="width:25%"></div></div>
+        <p id="loading-status" class="car-tag">Initializing 3D renderer &amp; reflections...</p>
+      </div>
+    </div>
 
     <!-- Top-right quick utility bar visible on menus -->
     <div id="menu-topbar" class="topbar">
@@ -364,6 +376,7 @@
           <button id="btn-camera-toggle" class="btn-hud" title="Switch Camera (V)">
             📷 <span id="hud-camera-label">Chase</span> <kbd class="pc-only-kbd">V</kbd>
           </button>
+          <button id="btn-photo-mode" class="btn-hud btn-hud-icon" title="Photo Mode Screenshot (P)">📸</button>
           <button id="btn-mute-hud" class="btn-hud btn-hud-icon" title="Mute / Unmute (M)">🔊</button>
           <button id="btn-pause" class="btn-hud btn-hud-pause" title="Pause (Esc)">⏸ Pause</button>
         </div>

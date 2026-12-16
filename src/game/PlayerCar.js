@@ -74,6 +74,9 @@ export class PlayerCar {
 
   setHeadlights(enabled) {
     this.headlight.intensity = enabled ? 4.2 : 0;
+    if (this.visual.underglowMat) {
+      this.visual.underglowMat.opacity = enabled ? 0.52 : 0.14;
+    }
   }
 
   getConditionPercent() {
@@ -331,9 +334,11 @@ export class PlayerCar {
     }
 
     camera.position.copy(this.camPos);
-    if (this.shakeIntensity > 0.01 && input.allowShake !== false) {
-      camera.position.x += (Math.random() - 0.5) * this.shakeIntensity;
-      camera.position.y += (Math.random() - 0.5) * this.shakeIntensity * 0.7;
+    const highSpeedShake = speedRatio > 0.76 ? (speedRatio - 0.76) * 0.12 : 0;
+    const totalShake = Math.max(this.shakeIntensity, highSpeedShake);
+    if (totalShake > 0.005 && input.allowShake !== false) {
+      camera.position.x += (Math.random() - 0.5) * totalShake;
+      camera.position.y += (Math.random() - 0.5) * totalShake * 0.7;
       this.shakeIntensity *= Math.exp(-9 * dt);
     } else {
       this.shakeIntensity = 0;

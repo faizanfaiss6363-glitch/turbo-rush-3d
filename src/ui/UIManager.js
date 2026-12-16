@@ -115,6 +115,12 @@ export class UIManager {
   attachEngine(engine) {
     this.engine = engine;
     this.engine.attachMultiplayer?.(this.multiplayer);
+    const bar = document.getElementById('loading-bar-fill');
+    const status = document.getElementById('loading-status');
+    const screen = document.getElementById('loading-screen');
+    if (bar) bar.style.width = '100%';
+    if (status) status.textContent = 'Ready to race!';
+    setTimeout(() => screen?.classList.add('done'), 220);
   }
 
   bindUI() {
@@ -229,6 +235,15 @@ export class UIManager {
     document.getElementById('btn-friend-confirm-no')?.addEventListener('click', () => {
       document.getElementById('friend-confirm-modal')?.classList.remove('active');
       this.pendingConfirmAction = null;
+    });
+
+    document.getElementById('btn-photo-mode')?.addEventListener('click', () => this.capturePhotoMode());
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'KeyP' && !['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName)) {
+        if (this.engine && this.engine.state !== 'menu') {
+          this.capturePhotoMode();
+        }
+      }
     });
 
     document.getElementById('btn-garage-back').addEventListener('click', () => this.showScreen('menu'));
@@ -1360,6 +1375,9 @@ export class UIManager {
     }
     toast.className = `hud-toast ${kind}`;
     toast.classList.remove('hidden');
+    if (kind === 'nearmiss' && String(text).includes('NEAR MISS')) {
+      this.triggerHudFlash('nearmiss');
+    }
     clearTimeout(this.toastTimer);
     this.toastTimer = setTimeout(() => {
       toast.classList.add('hidden');
@@ -1383,6 +1401,28 @@ export class UIManager {
     document.getElementById('hud-speed').textContent = hud.speedKmh;
     document.getElementById('hud-speed-bar').style.width = `${Math.round(hud.speedRatio * 100)}%`;
     document.getElementById('hud-drift-badge').classList.toggle('hidden', !hud.drifting);
+    const speedLines = document.getElementById('speed-lines-overlay');
+    if (speedLines) {
+      speedLines.style.opacity = hud.speedRatio > 0.72 ? String(Math.min(0.85, (hud.speedRatio - 0.72) * 3.0)) : '0';
+    }
+  }
+
+  triggerHudFlash(type) {
+    const flash = document.getElementById('hud-flash');
+    if (!flash) return;
+    flash.className = 'hud-flash';
+    void flash.offsetWidth;
+    flash.classList.add(type);
+  }
+
+  capturePhotoMode() {
+    if (!this.engine?.captureScreenshot) return;
+    const wasHudVisible = !this.hud.classList.contains('hidden');
+    if (wasHudVisible) this.hud.classList.add('hidden');
+    const saved = this.engine.captureScreenshot();
+    if (wasHudVisible) this.hud.classList.remove('hidden');
+    this.triggerHudFlash('shutter');
+    this.onToast(saved ? '📸 Photo saved!' : '📸 Photo capture unavailable', 'nearmiss');
   }
 
   onRaceFinished(res) {
@@ -1401,7 +1441,16 @@ export class UIManager {
     document.getElementById('res-nearmisses').textContent = String(res.nearMisses);
     document.getElementById('res-prize').textContent = `+${res.prize} CR`;
     document.getElementById('res-bonus').textContent = `+${res.nearMissBonus} CR`;
-    document.getElementById('res-total').textContent = `+${res.totalEarned} CR`;
+    const totalEl = document.getElementById('res-total');
+    const targetTotal = Math.max(0, Math.round(res.totalEarned || 0));
+    const animStart = performance.now();
+    const tickCount = (now) => {
+      const t = Math.min(1, (now - animStart) / 600);
+      const eased = 1 - Math.pow(1 - t, 3);
+      totalEl.textContent = `+${Math.round(targetTotal * eased).toLocaleString()} CR`;
+      if (t < 1) requestAnimationFrame(tickCount);
+    };
+    requestAnimationFrame(tickCount);
 
     const nextBtn = document.getElementById('btn-results-next');
     const restartBtn = document.getElementById('btn-results-restart');

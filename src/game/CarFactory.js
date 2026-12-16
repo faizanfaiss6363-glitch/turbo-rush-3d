@@ -449,6 +449,22 @@ export function createPlayerCar(carDef, customColor = null) {
   topMarker.position.y = 0.165;
   steeringWheel.add(topMarker);
 
+  // Neon underglow strip for premium / GT / Hyper cars
+  let underglowMat = null;
+  if ((carDef.ratings?.speed || 0) >= 82 || carDef.bodyStyle === 'hyper' || carDef.bodyStyle === 'gt') {
+    const glowColor = carDef.stripeColor || carDef.color || 0x22d3ee;
+    underglowMat = new THREE.MeshBasicMaterial({
+      color: glowColor,
+      transparent: true,
+      opacity: 0.0,
+      side: THREE.DoubleSide,
+    });
+    const underglow = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 3.6), underglowMat);
+    underglow.rotation.x = -Math.PI / 2;
+    underglow.position.set(0, 0.05, 0);
+    exterior.add(underglow);
+  }
+
   return {
     root,
     exterior,
@@ -462,6 +478,7 @@ export function createPlayerCar(carDef, customColor = null) {
     turnRightMat,
     flameMat,
     exhaustFlames,
+    underglowMat,
     wheels,
   };
 }

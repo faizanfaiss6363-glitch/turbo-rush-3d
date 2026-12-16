@@ -1,5 +1,9 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { CARS, TRACKS, getEffectiveCarStats } from '../data/catalog.js';
 import { DISTANCE_SCORING_RULES } from '../data/rulesRegistry.js';
 import { ECONOMY_CONFIG, getNearMissRaceCap } from '../data/economyConfig.js';
@@ -100,13 +104,22 @@ export class GameEngine {
     pmrem.dispose();
     this.smokeGeo = new THREE.SphereGeometry(0.28, 6, 6);
     this.lastMenuRenderTime = 0;
+    this.composer = null;
+    this.bloomPass = null;
+    this.skyGroup = null;
+    this.clouds = [];
+    this.fpsFrames = 0;
+    this.fpsAccum = 0;
+    this.lowFpsStreak = 0;
+
+    this.initPostProcessing();
     this.applyGraphicsSettings();
 
     this.setupLights();
 
     this.worldGroup = new THREE.Group();
     this.scene.add(this.worldGroup);
-    this.smokeParticles = [];
+    this.initEffectPools();
     this.smokeSpawnAcc = 0;
 
     this.track = null;
@@ -161,37 +174,170 @@ export class GameEngine {
     this.sunLight.target.updateMatrixWorld();
   }
 
-  spawnSmokePuff(x, z) {
-    if (this.smokeParticles.length >= 28) return;
-    const puff = new THREE.Mesh(
-      this.smokeGeo,
-      new THREE.MeshBasicMaterial({ color: 0xf1f5f9, transparent: true, opacity: 0.5 })
-    );
-    puff.position.set(x, 0.22, z);
-    this.worldGroup.add(puff);
-    this.smokeParticles.push({
-      mesh: puff,
-      age: 0,
-      life: 0.42,
-      vy: 1.4 + Math.random() * 0.7,
+  initPostProcessing() {
+    try {
+      this.composer = new EffectComposer(this.renderer);
+      this.composer.addPass(new RenderPass(this.scene, this.camera));
+      this.bloomPass = new UnrealBloomPass(
+        new THREE.Vector2(window.innerWidth, window.innerHeight),
+        0.34, // subtle arcade bloom strength
+        0.55,
+        0.86
+      );
+      this.composer.addPass(this.bloomPass);
+      this.composer.addPass(new OutputPass());
+    } catch {
+      this.composer = null;
+      this.bloomPass = null;
+    }
+  }
+
+  renderFrame() {
+    const useBloom = Boolean(this.composer && this.save.data.graphics?.postProcessing);
+    if (useBloom) {
+      this.composer.render();
+    } else {
+      this.renderFrame();
+    }
+  }
+
+  captureScreenshot() {
+    this.renderFrame();
+    try {
+      const dataUrl = this.canvas.toDataURL('image/png');
+      const a = document.createElement('a');
+      a.href = dataUrl;
+      a.download = `turbo-rush-3d-${Date.now()}.png`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  initEffectPools() {
+    this.effectGroup = new THREE.Group();
+    this.scene.add(this.effectGroup);
+
+    // 1. Pooled Tire Smoke (28 slots)
+    this.smokePool = [];
+    for (let i = 0; i < 28; i++) {
+      const mat = new THREE.MeshBasicMaterial({ color: 0xf1f5f9, transparent: true, opacity: 0 });
+      const mesh = new THREE.Mesh(this.smokeGeo, mat);
+      mesh.visible = false;
+      this.effectGroup.add(mesh);
+      this.smokePool.push({ mesh, active: false, age: 0, life: 0.42, vy: 1.5 });
+    }
+    this.smokeCursor = 0;
+
+    // 2. Pooled Collision Sparks (24 slots)
+    const sparkGeo = new THREE.BoxGeometry(0.11, 0.11, 0.34);
+    this.sparkPool = [];
+    for (let i = 0; i < 24; i++) {
+      const mat = new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0 });
+      const mesh = new THREE.Mesh(sparkGeo, mat);
+      mesh.visible = false;
+      this.effectGroup.add(mesh);
+      this.sparkPool.push({ mesh, active: false, age: 0, life: 0.32, vx: 0, vy: 0, vz: 0 });
+    }
+    this.sparkCursor = 0;
+
+    // 3. Pooled Tire Skid Marks (48 decals)
+    const skidGeo = new THREE.PlaneGeometry(0.32, 1.5);
+    skidGeo.rotateX(-Math.PI / 2);
+    const skidMat = new THREE.MeshBasicMaterial({
+      color: 0x090d16,
+      transparent: true,
+      opacity: 0.42,
+      depthWrite: false,
     });
+    this.skidPool = [];
+    for (let i = 0; i < 48; i++) {
+      const mesh = new THREE.Mesh(skidGeo, skidMat);
+      mesh.visible = false;
+      this.effectGroup.add(mesh);
+      this.skidPool.push({ mesh });
+    }
+    this.skidCursor = 0;
+  }
+
+  spawnSmokePuff(x, z) {
+    if (!this.smokePool) return;
+    const sp = this.smokePool[this.smokeCursor];
+    this.smokeCursor = (this.smokeCursor + 1) % this.smokePool.length;
+    sp.active = true;
+    sp.age = 0;
+    sp.life = 0.42;
+    sp.vy = 1.4 + Math.random() * 0.7;
+    sp.mesh.position.set(x, 0.22, z);
+    sp.mesh.scale.set(1, 1, 1);
+    sp.mesh.material.opacity = 0.5;
+    sp.mesh.visible = true;
+  }
+
+  spawnSkidMark(x, z, yaw) {
+    if (!this.skidPool) return;
+    const sk = this.skidPool[this.skidCursor];
+    this.skidCursor = (this.skidCursor + 1) % this.skidPool.length;
+    sk.mesh.position.set(x, 0.035, z);
+    sk.mesh.rotation.y = yaw;
+    sk.mesh.visible = true;
+  }
+
+  spawnSparkBurst(x, z, count = 8) {
+    if (!this.sparkPool) return;
+    for (let i = 0; i < count; i++) {
+      const sp = this.sparkPool[this.sparkCursor];
+      this.sparkCursor = (this.sparkCursor + 1) % this.sparkPool.length;
+      const angle = Math.random() * Math.PI * 2;
+      const spd = 6 + Math.random() * 10;
+      sp.active = true;
+      sp.age = 0;
+      sp.life = 0.24 + Math.random() * 0.14;
+      sp.vx = Math.cos(angle) * spd;
+      sp.vy = 3.5 + Math.random() * 5.0;
+      sp.vz = Math.sin(angle) * spd;
+      sp.mesh.position.set(x, 0.65, z);
+      sp.mesh.rotation.set(Math.random(), angle, 0);
+      sp.mesh.material.opacity = 1;
+      sp.mesh.visible = true;
+    }
   }
 
   updateSmoke(dt) {
-    for (let i = this.smokeParticles.length - 1; i >= 0; i--) {
-      const sp = this.smokeParticles[i];
-      sp.age += dt;
-      if (sp.age >= sp.life) {
-        this.worldGroup.remove(sp.mesh);
-        sp.mesh.material.dispose();
-        this.smokeParticles.splice(i, 1);
-        continue;
+    if (this.smokePool) {
+      for (const sp of this.smokePool) {
+        if (!sp.active) continue;
+        sp.age += dt;
+        if (sp.age >= sp.life) {
+          sp.active = false;
+          sp.mesh.visible = false;
+          continue;
+        }
+        const t = sp.age / sp.life;
+        sp.mesh.position.y += sp.vy * dt;
+        const s = 1 + t * 2.4;
+        sp.mesh.scale.set(s, s, s);
+        sp.mesh.material.opacity = 0.5 * (1 - t);
       }
-      const t = sp.age / sp.life;
-      sp.mesh.position.y += sp.vy * dt;
-      const s = 1 + t * 2.4;
-      sp.mesh.scale.set(s, s, s);
-      sp.mesh.material.opacity = 0.52 * (1 - t);
+    }
+    if (this.sparkPool) {
+      for (const sp of this.sparkPool) {
+        if (!sp.active) continue;
+        sp.age += dt;
+        if (sp.age >= sp.life) {
+          sp.active = false;
+          sp.mesh.visible = false;
+          continue;
+        }
+        sp.vy -= 18 * dt;
+        sp.mesh.position.x += sp.vx * dt;
+        sp.mesh.position.y = Math.max(0.05, sp.mesh.position.y + sp.vy * dt);
+        sp.mesh.position.z += sp.vz * dt;
+        sp.mesh.material.opacity = 1 - sp.age / sp.life;
+      }
     }
   }
 
@@ -292,7 +438,39 @@ export class GameEngine {
       if (!this.input.mouseDragging || e.pointerId !== this.dragPointerId) return;
       const dx = e.clientX - this.dragStartX;
       const dy = e.clientY - this.dragStartY;
-      if (this.state === 'menu') {
+      // Dynamic FPS auto-downgrade monitor (drops 1 preset if FPS < 30 for 4s)
+    this.fpsFrames += 1;
+    this.fpsAccum += rawDt;
+    if (this.fpsAccum >= 1.0) {
+      const avgFps = this.fpsFrames / this.fpsAccum;
+      this.fpsFrames = 0;
+      this.fpsAccum = 0;
+      const preset = this.save.data.graphicsPreset || 'high';
+      if (this.state !== 'menu' && avgFps < 30 && preset !== 'low') {
+        this.lowFpsStreak += 1;
+        if (this.lowFpsStreak >= 4) {
+          this.lowFpsStreak = 0;
+          const next = preset === 'ultra' ? 'high' : preset === 'high' ? 'medium' : 'low';
+          this.save.setGraphicsPreset(next);
+          this.applyGraphicsSettings();
+          this.callbacks.onToast?.(`Auto-Quality: Switched to ${next.toUpperCase()} for smoother FPS`, 'nearmiss');
+        }
+      } else {
+        this.lowFpsStreak = 0;
+      }
+    }
+
+    if (this.skyGroup && this.player) {
+      this.skyGroup.position.set(this.player.pos.x, 0, this.player.pos.z);
+    }
+    if (this.clouds.length > 0) {
+      for (const c of this.clouds) {
+        c.mesh.position.x += c.speed * rawDt;
+        if (c.mesh.position.x > 550) c.mesh.position.x = -550;
+      }
+    }
+
+    if (this.state === 'menu') {
         this.menuOrbitAngle -= dx * 0.008;
         this.dragStartX = e.clientX;
         this.dragStartY = e.clientY;
@@ -364,6 +542,87 @@ export class GameEngine {
     this.scene.environment = gfx.reflections !== false ? this.envMap : null;
     this.camera.far = gfx.drawDistance || (isMobile ? 500 : 1200);
     this.camera.updateProjectionMatrix();
+    if (this.composer) {
+      this.composer.setPixelRatio(Math.max(0.5, pr));
+      this.composer.setSize(w, renderH);
+    }
+    if (this.bloomPass) {
+      this.bloomPass.setSize(w, renderH);
+    }
+  }
+
+  buildSkyDome(trackDef) {
+    if (this.skyGroup) {
+      this.worldGroup.remove(this.skyGroup);
+      this.skyGroup = null;
+      this.clouds = [];
+    }
+    const tod = trackDef.timeOfDay || 'day';
+    const isNight = tod === 'night';
+    const isSunset = tod === 'sunset';
+
+    const skyGroup = new THREE.Group();
+    const skyCanvas = document.createElement('canvas');
+    skyCanvas.width = 4;
+    skyCanvas.height = 128;
+    const ctx = skyCanvas.getContext('2d');
+    const grad = ctx.createLinearGradient(0, 0, 0, 128);
+    if (isNight) {
+      grad.addColorStop(0, '#020617');
+      grad.addColorStop(0.55, '#0f172a');
+      grad.addColorStop(1, '#1e1b4b');
+    } else if (isSunset) {
+      grad.addColorStop(0, '#1e3a8a');
+      grad.addColorStop(0.45, '#db2777');
+      grad.addColorStop(0.75, '#f97316');
+      grad.addColorStop(1, '#fde047');
+    } else {
+      grad.addColorStop(0, '#0284c7');
+      grad.addColorStop(0.55, '#7dd3fc');
+      grad.addColorStop(1, '#e0f2fe');
+    }
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 4, 128);
+
+    const skyTex = new THREE.CanvasTexture(skyCanvas);
+    skyTex.colorSpace = THREE.SRGBColorSpace;
+    const dome = new THREE.Mesh(
+      new THREE.SphereGeometry(950, 20, 14),
+      new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide, depthWrite: false, fog: false })
+    );
+    skyGroup.add(dome);
+
+    // Sun or Moon disc
+    const celestialColor = isNight ? 0xe2e8f0 : isSunset ? 0xfb923c : 0xfef08a;
+    const sunDisc = new THREE.Mesh(
+      new THREE.CircleGeometry(isNight ? 28 : 42, 24),
+      new THREE.MeshBasicMaterial({ color: celestialColor, fog: false })
+    );
+    sunDisc.position.set(280, isSunset ? 110 : 260, -520);
+    sunDisc.lookAt(0, 0, 0);
+    skyGroup.add(sunDisc);
+
+    // Lightweight drifting clouds (fewer on Low quality)
+    const cloudCount = this.save.data.graphicsPreset === 'low' ? 6 : 14;
+    const cloudMat = new THREE.MeshBasicMaterial({
+      color: isNight ? 0x334155 : isSunset ? 0xfdba74 : 0xf8fafc,
+      transparent: true,
+      opacity: isNight ? 0.35 : 0.72,
+      fog: false,
+    });
+    const cloudGeo = new THREE.BoxGeometry(36, 6, 18);
+    for (let i = 0; i < cloudCount; i++) {
+      const c = new THREE.Mesh(cloudGeo, cloudMat);
+      const ang = (i / cloudCount) * Math.PI * 2;
+      const dist = 260 + (i % 3) * 110;
+      c.position.set(Math.cos(ang) * dist, 115 + (i % 4) * 18, Math.sin(ang) * dist);
+      c.scale.set(0.8 + (i % 3) * 0.45, 1, 0.8 + (i % 2) * 0.4);
+      skyGroup.add(c);
+      this.clouds.push({ mesh: c, speed: 3 + (i % 4) * 1.2 });
+    }
+
+    this.skyGroup = skyGroup;
+    this.worldGroup.add(skyGroup);
   }
 
   applyWeatherAndLighting(trackDef) {
@@ -380,6 +639,7 @@ export class GameEngine {
     this.scene.background = new THREE.Color(trackDef.skyColor);
     const fogFar = weather === 'fog' ? 280 : weather === 'heavy_rain' || weather === 'thunderstorm' ? 380 : (this.save.data.graphics?.drawDistance || 700);
     this.scene.fog = new THREE.Fog(trackDef.fogColor, isNight ? 90 : 160, fogFar);
+    this.buildSkyDome(trackDef);
 
     if (isNight) {
       this.hemiLight.intensity = 0.42;
@@ -849,6 +1109,38 @@ export class GameEngine {
     this.lastTime = now;
     const dt = Math.min(0.05, Math.max(0.001, rawDt));
 
+    // Dynamic FPS auto-downgrade monitor (drops 1 preset if FPS < 30 for 4s)
+    this.fpsFrames += 1;
+    this.fpsAccum += rawDt;
+    if (this.fpsAccum >= 1.0) {
+      const avgFps = this.fpsFrames / this.fpsAccum;
+      this.fpsFrames = 0;
+      this.fpsAccum = 0;
+      const preset = this.save.data.graphicsPreset || 'high';
+      if (this.state !== 'menu' && avgFps < 30 && preset !== 'low') {
+        this.lowFpsStreak += 1;
+        if (this.lowFpsStreak >= 4) {
+          this.lowFpsStreak = 0;
+          const next = preset === 'ultra' ? 'high' : preset === 'high' ? 'medium' : 'low';
+          this.save.setGraphicsPreset(next);
+          this.applyGraphicsSettings();
+          this.callbacks.onToast?.(`Auto-Quality: Switched to ${next.toUpperCase()} for smoother FPS`, 'nearmiss');
+        }
+      } else {
+        this.lowFpsStreak = 0;
+      }
+    }
+
+    if (this.skyGroup && this.player) {
+      this.skyGroup.position.set(this.player.pos.x, 0, this.player.pos.z);
+    }
+    if (this.clouds.length > 0) {
+      for (const c of this.clouds) {
+        c.mesh.position.x += c.speed * rawDt;
+        if (c.mesh.position.x > 550) c.mesh.position.x = -550;
+      }
+    }
+
     if (this.state === 'menu') {
       // Throttle background 3D preview on mobile/low-end so UI scrolling & taps stay instant
       const isMobile = this.save.getControlMode() === 'mobile';
@@ -870,7 +1162,7 @@ export class GameEngine {
         this.camera.lookAt(p.x, 0.85, p.z);
         this.updateSunFollow();
       }
-      this.renderer.render(this.scene, this.camera);
+      this.renderFrame();
       return;
     }
 
@@ -888,18 +1180,18 @@ export class GameEngine {
         });
         this.syncRemoteCars(dt);
       }
-      this.renderer.render(this.scene, this.camera);
+      this.renderFrame();
       return;
     }
 
     if (this.state === 'distance' && this.distanceEngine) {
       this.distanceEngine.update(dt, this.input, this.camera);
-      this.renderer.render(this.scene, this.camera);
+      this.renderFrame();
       return;
     }
 
     if (this.state === 'paused' || this.state === 'finished') {
-      this.renderer.render(this.scene, this.camera);
+      this.renderFrame();
       return;
     }
 
@@ -921,7 +1213,7 @@ export class GameEngine {
       this.player.updateCamera(this.camera, dt, this.input);
       this.updateSunFollow();
       this.renderMinimap();
-      this.renderer.render(this.scene, this.camera);
+      this.renderFrame();
       return;
     }
 
@@ -946,6 +1238,7 @@ export class GameEngine {
         [-0.95, 0.95].forEach((side) => {
           const sp = this.player.pos.clone().addScaledVector(fwd, -1.35).addScaledVector(rgt, side);
           this.spawnSmokePuff(sp.x, sp.z);
+          this.spawnSkidMark(sp.x, sp.z, this.player.yaw);
         });
       }
     }
@@ -956,6 +1249,7 @@ export class GameEngine {
 
     const allowShake = this.save.data.graphics?.cameraShake !== false;
     if (trafficEvents.collided || rivalBumped || playerStep.hitBarrier) {
+      this.spawnSparkBurst(this.player.pos.x, this.player.pos.z, trafficEvents.collided ? 12 : 6);
       if (trafficEvents.collided) {
         this.nearMissCombo = 0;
         this.cleanDriveTimer = 0;
@@ -1049,7 +1343,7 @@ export class GameEngine {
         drifting: this.player.drifting,
         conditionPct: this.player.getConditionPercent(),
       });
-      this.renderer.render(this.scene, this.camera);
+      this.renderFrame();
       return;
     }
 
@@ -1094,6 +1388,6 @@ export class GameEngine {
       this.finishRace();
     }
 
-    this.renderer.render(this.scene, this.camera);
+    this.renderFrame();
   }
 }
