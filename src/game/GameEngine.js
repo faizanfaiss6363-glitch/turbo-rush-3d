@@ -197,7 +197,7 @@ export class GameEngine {
     if (useBloom) {
       this.composer.render();
     } else {
-      this.renderFrame();
+      this.renderer.render(this.scene, this.camera);
     }
   }
 
