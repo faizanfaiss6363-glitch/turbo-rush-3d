@@ -1,7 +1,7 @@
 import { CARS, TRACKS, UPGRADES, getCarById, getTrackById, getUpgradeCost } from '../data/catalog.js';
 import { GRAPHICS_PRESETS, detectDefaultControlMode } from '../storage/SaveManager.js';
 import { BackendClient, getWorkerWsUrl } from '../network/BackendClient.js';
-import { FriendsManager } from '../network/FriendsManager.js';
+import { FriendsManager, escapeHtml } from '../network/FriendsManager.js';
 import { MultiplayerClient } from '../network/MultiplayerClient.js';
 
 function formatTime(sec) {
@@ -23,14 +23,27 @@ export class UIManager {
     this.save = saveManager;
     this.sound = soundManager;
     this.auth = authManager;
-    this.friends = new FriendsManager(saveManager, () => {
-      if (this.screens.online?.classList.contains('active')) {
-        this.renderOnlineLobby();
-      }
-      if (this.friends.lastNotice) {
-        this.onToast(this.friends.lastNotice);
-      }
-    });
+    this.friends = new FriendsManager(
+      saveManager,
+      () => {
+        this.updateFriendsBadges();
+        if (this.screens.online?.classList.contains('active')) {
+          this.renderOnlineLobby();
+        }
+        if (this.screens.friends?.classList.contains('active')) {
+          this.renderFriendsScreen();
+        }
+        if (this.friends.lastNotice) {
+          this.onToast(this.friends.lastNotice);
+          this.friends.lastNotice = '';
+        }
+      },
+      (invite) => this.showRaceInviteModal(invite)
+    );
+    this.activeFriendsTab = 'friends';
+    this.viewingProfileUid = null;
+    this.pendingInvite = null;
+    this.pendingConfirmAction = null;
     this.engine = null;
     this.toastTimer = null;
     this.countdownTimer = null;
@@ -81,6 +94,8 @@ export class UIManager {
       online: document.getElementById('screen-online'),
       settings: document.getElementById('screen-settings'),
       account: document.getElementById('screen-account'),
+      profile: document.getElementById('screen-profile'),
+      friends: document.getElementById('screen-friends'),
       owner: document.getElementById('screen-owner'),
       pause: document.getElementById('screen-pause'),
       results: document.getElementById('screen-results'),
@@ -94,6 +109,7 @@ export class UIManager {
 
     this.bindUI();
     this.refreshMuteButtons();
+    this.ensureServerSession();
   }
 
   attachEngine(engine) {
@@ -149,6 +165,70 @@ export class UIManager {
     document.getElementById('btn-open-account').addEventListener('click', () => {
       this.renderAccountScreen();
       this.showScreen('account');
+    });
+
+    const openProfile = () => {
+      this.viewingProfileUid = null;
+      this.renderProfileScreen();
+      this.showScreen('profile');
+    };
+    document.getElementById('btn-open-profile')?.addEventListener('click', openProfile);
+    document.getElementById('btn-menu-profile')?.addEventListener('click', openProfile);
+    document.getElementById('btn-profile-back')?.addEventListener('click', () => {
+      if (this.viewingProfileUid) {
+        this.viewingProfileUid = null;
+        this.openFriendsScreen();
+      } else {
+        this.showScreen('menu');
+      }
+    });
+
+    const openFriends = () => this.openFriendsScreen();
+    document.getElementById('btn-open-friends')?.addEventListener('click', openFriends);
+    document.getElementById('btn-menu-friends')?.addEventListener('click', openFriends);
+    document.getElementById('btn-friends-back')?.addEventListener('click', () => this.showScreen('menu'));
+
+    document.querySelectorAll('#friends-tabs .tab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.activeFriendsTab = btn.dataset.friendsTab || 'friends';
+        document.querySelectorAll('#friends-tabs .tab-btn').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        this.renderFriendsScreen();
+      });
+    });
+
+    document.getElementById('btn-invite-join')?.addEventListener('click', async () => {
+      const inv = this.pendingInvite;
+      document.getElementById('race-invite-modal')?.classList.remove('active');
+      if (!inv) return;
+      this.pendingInvite = null;
+      await this.friends.respondToRaceInvite(inv.id, true);
+      const token = this.save.data.playerProfile?.sessionToken || '';
+      if (token && inv.roomCode) {
+        this.roomChatMessages = [];
+        this.multiplayer.connect(inv.roomCode, token, this.save.data.selectedCarId);
+        this.renderOnlineLobby();
+        this.showScreen('online');
+      }
+    });
+
+    document.getElementById('btn-invite-decline')?.addEventListener('click', async () => {
+      const inv = this.pendingInvite;
+      document.getElementById('race-invite-modal')?.classList.remove('active');
+      this.pendingInvite = null;
+      if (inv) await this.friends.respondToRaceInvite(inv.id, false);
+    });
+
+    document.getElementById('btn-friend-confirm-yes')?.addEventListener('click', async () => {
+      const action = this.pendingConfirmAction;
+      document.getElementById('friend-confirm-modal')?.classList.remove('active');
+      this.pendingConfirmAction = null;
+      if (action) await action();
+    });
+
+    document.getElementById('btn-friend-confirm-no')?.addEventListener('click', () => {
+      document.getElementById('friend-confirm-modal')?.classList.remove('active');
+      this.pendingConfirmAction = null;
     });
 
     document.getElementById('btn-garage-back').addEventListener('click', () => this.showScreen('menu'));
@@ -446,18 +526,23 @@ export class UIManager {
         googleSub: user.sub,
         email: user.email || '',
         name: user.name || '',
+        guestSessionToken: this.save.data.playerProfile?.sessionToken || '',
       });
 
       let restored = false;
       if (authRes.ok && authRes.data?.sessionToken) {
         this.save.data.playerProfile.sessionToken = authRes.data.sessionToken;
         this.save.data.playerProfile.accountId = authRes.data.player?.id || user.sub;
+        if (authRes.data.player?.uid) {
+          this.save.data.playerProfile.uid = authRes.data.player.uid;
+        }
         this.save.data.playerProfile.displayName = authRes.data.player?.username || this.save.data.playerProfile.displayName;
         if (authRes.data.player?.saveData && Object.keys(authRes.data.player.saveData).length > 0) {
           this.save.data = { ...this.save.data, ...authRes.data.player.saveData };
           restored = true;
         }
         this.save.save();
+        this.friends.startPolling(20000);
       }
 
       if (!this.heartbeatTimer && user.sub) {
@@ -751,20 +836,25 @@ export class UIManager {
           ${records.map((r, i) => {
             const rankNum = (this.lbPage - 1) * 20 + i + 1;
             const badge = rankNum === 1 ? '🥇' : rankNum === 2 ? '🥈' : rankNum === 3 ? '🥉' : `#${rankNum}`;
-            const name = r.username || r.display_name;
+            const rawName = r.username || r.display_name || 'Racer';
+            const isFriend = this.friends.isFriendUsername(rawName);
+            const nameHtml = `${escapeHtml(rawName)}${isFriend ? '<span class="friend-marker">🤝 Friend</span>' : ''}`;
+            const country = escapeHtml(r.country || 'US');
+            const carId = escapeHtml(r.car_id || '');
+            const trackId = escapeHtml(r.track_id || '');
             if (this.lbCategory === 'best_times') {
-              return `<tr><td>${badge}</td><td>${name}</td><td>${r.country}</td><td>${formatTime(r.best_time_sec)}</td><td>${r.car_id}</td><td>${r.track_id}</td></tr>`;
+              return `<tr><td>${badge}</td><td>${nameHtml}</td><td>${country}</td><td>${formatTime(r.best_time_sec)}</td><td>${carId}</td><td>${trackId}</td></tr>`;
             }
             if (this.lbCategory === 'wins') {
-              return `<tr><td>${badge}</td><td>${name}</td><td>${r.country}</td><td>${r.wins}</td><td>${r.races_completed}</td><td>${r.xp}</td></tr>`;
+              return `<tr><td>${badge}</td><td>${nameHtml}</td><td>${country}</td><td>${r.wins}</td><td>${r.races_completed}</td><td>${r.xp}</td></tr>`;
             }
             if (this.lbCategory === 'xp') {
-              return `<tr><td>${badge}</td><td>${name}</td><td>${r.country}</td><td>${r.xp}</td><td>${r.wins}</td><td>${r.races_completed}</td></tr>`;
+              return `<tr><td>${badge}</td><td>${nameHtml}</td><td>${country}</td><td>${r.xp}</td><td>${r.wins}</td><td>${r.races_completed}</td></tr>`;
             }
             if (this.lbCategory === 'overall') {
-              return `<tr><td>${badge}</td><td>${name}</td><td>${r.country}</td><td>${r.overall_rating}</td><td>${r.wins}</td><td>${r.best_distance_km} km</td></tr>`;
+              return `<tr><td>${badge}</td><td>${nameHtml}</td><td>${country}</td><td>${r.overall_rating}</td><td>${r.wins}</td><td>${r.best_distance_km} km</td></tr>`;
             }
-            return `<tr><td>${badge}</td><td>${name}</td><td>${r.country}</td><td>${r.distance_km} km</td><td>${r.score}</td><td>${r.car_id}</td></tr>`;
+            return `<tr><td>${badge}</td><td>${nameHtml}</td><td>${country}</td><td>${r.distance_km} km</td><td>${r.score}</td><td>${carId}</td></tr>`;
           }).join('')}
         </tbody>
       </table>
@@ -798,11 +888,9 @@ export class UIManager {
       return;
     }
 
-    this.friends.pruneExpiredInvites();
     const profile = this.save.data.playerProfile;
-    const social = this.save.data.social;
-    const lobby = this.friends.activeLobby;
-    const pendingInvites = (social.raceInvites || []).filter((i) => i.status === 'pending' && i.toUsername?.toLowerCase() === (profile.displayName || '').toLowerCase());
+    const friendsList = this.friends.friends || [];
+    const pendingRequests = this.friends.incomingRequests || [];
 
     body.innerHTML = `
       <div class="garage-grid">
@@ -811,19 +899,19 @@ export class UIManager {
           <div class="setting-row">
             <label>In-Game Username</label>
             <div style="display:flex;gap:6px;flex-wrap:wrap;">
-              <input id="online-name-input" class="ui-input" value="${profile.displayName || ''}" placeholder="DriverName" />
+              <input id="online-name-input" class="ui-input" value="${escapeHtml(profile.displayName || '')}" placeholder="DriverName" />
               <button id="btn-register-name" class="btn btn-secondary btn-sm">Set Username</button>
             </div>
           </div>
-          <div id="online-status-msg" class="car-tag">${this.friends.lastNotice || 'Real-time WSS rooms via Cloudflare Durable Objects.'}</div>
+          <div id="online-status-msg" class="car-tag">${escapeHtml(this.friends.lastNotice || 'Real-time WSS rooms via Cloudflare Durable Objects.')}</div>
 
           ${this.multiplayer.connected && this.currentRoomState ? `
             <div class="owner-card" style="margin-top:8px;border-color:#22d3ee;">
-              <strong>ROOM ${this.currentRoomState.room.code} (${this.currentRoomState.room.mode.toUpperCase()})</strong>
-              <p class="car-tag">${this.currentRoomState.room.name} • ${this.currentRoomState.players.length}/5 Players</p>
+              <strong>ROOM ${escapeHtml(this.currentRoomState.room.code)} (${escapeHtml(this.currentRoomState.room.mode.toUpperCase())})</strong>
+              <p class="car-tag">${escapeHtml(this.currentRoomState.room.name)} • ${this.currentRoomState.players.length}/5 Players</p>
               <div style="margin:6px 0;">
                 ${this.currentRoomState.players.map((p) => `
-                  <div class="car-tag">• <strong>${p.username}</strong> ${p.ready ? '✅ Ready' : '⏳ Waiting'}</div>
+                  <div class="car-tag">• <strong>${escapeHtml(p.username)}</strong>${this.friends.isFriendUsername(p.username) ? '<span class="friend-marker">🤝 Friend</span>' : ''} ${p.ready ? '✅ Ready' : '⏳ Waiting'}</div>
                 `).join('')}
               </div>
               <div style="display:flex;gap:6px;flex-wrap:wrap;">
@@ -833,7 +921,7 @@ export class UIManager {
               </div>
               <div style="margin-top:8px;border-top:1px solid rgba(255,255,255,0.1);padding-top:6px;">
                 <div style="max-height:90px;overflow-y:auto;font-size:0.78rem;margin-bottom:6px;">
-                  ${this.roomChatMessages.length === 0 ? '<span class="car-tag">Room chat ready...</span>' : this.roomChatMessages.map((m) => `<div><strong>${m.from}:</strong> ${m.text}</div>`).join('')}
+                  ${this.roomChatMessages.length === 0 ? '<span class="car-tag">Room chat ready...</span>' : this.roomChatMessages.map((m) => `<div><strong>${escapeHtml(m.from)}:</strong> ${escapeHtml(m.text)}</div>`).join('')}
                 </div>
                 <div style="display:flex;gap:6px;">
                   <input id="ws-chat-input" class="ui-input" style="flex:1;" maxlength="200" placeholder="Type message..." />
@@ -853,115 +941,61 @@ export class UIManager {
             </div>
             <div id="public-rooms-list" class="car-tag" style="margin-top:6px;">Click "↻ Public Rooms" to browse active rooms.</div>
           `}
-
-          ${lobby ? `
-            <div class="owner-card" style="margin-top:10px;border-color:#22d3ee;">
-              <strong>RACE LOBBY: ${lobby.code}</strong>
-              <p class="car-tag">Host: ${lobby.hostUsername} (${lobby.hostReady ? '✅ Ready' : '⏳ Not Ready'})</p>
-              <p class="car-tag">Guest: ${lobby.guestUsername} (${lobby.guestReady ? '✅ Ready' : '⏳ Not Ready'})</p>
-              <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
-                <button id="btn-lobby-ready" class="btn btn-secondary btn-sm">Toggle Ready</button>
-                <button id="btn-lobby-start" class="btn btn-primary btn-sm" ${lobby.hostReady && lobby.guestReady ? '' : 'disabled'}>🏁 Start Race</button>
-                <button id="btn-lobby-leave" class="btn btn-danger-outline btn-sm">Leave</button>
-              </div>
-            </div>
-          ` : ''}
         </div>
 
         <div class="settings-group">
-          <h3>FRIENDS &amp; RACE REQUESTS</h3>
-          <div style="display:flex;gap:6px;flex-wrap:wrap;">
-            <input id="friend-search-input" class="ui-input" placeholder="Search in-game username..." />
-            <button id="btn-send-friend-req" class="btn btn-primary btn-sm">+ Add Friend</button>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+            <h3>FRIENDS (${friendsList.length})</h3>
+            <button id="btn-online-open-friends" class="btn btn-secondary btn-sm">👥 Manage Friends ${pendingRequests.length > 0 ? `(${pendingRequests.length})` : ''}</button>
           </div>
-
-          ${social.incomingRequests.length > 0 ? `
-            <div style="margin-top:8px;">
-              <strong style="font-size:0.8rem;">Incoming Friend Requests</strong>
-              ${social.incomingRequests.map((r) => `
-                <div class="setting-row" style="margin-top:4px;">
-                  <span>${r.fromUsername}</span>
-                  <div style="display:flex;gap:4px;">
-                    <button class="btn btn-primary btn-sm" data-acc-fr="${r.id}">Accept</button>
-                    <button class="btn btn-danger-outline btn-sm" data-dec-fr="${r.id}">Decline</button>
-                  </div>
-                </div>
-              `).join('')}
-            </div>
-          ` : ''}
-
-          ${pendingInvites.length > 0 ? `
-            <div style="margin-top:8px;">
-              <strong style="font-size:0.8rem;color:#facc15;">Incoming Race Requests</strong>
-              ${pendingInvites.map((inv) => `
-                <div class="setting-row" style="margin-top:4px;">
-                  <span>${inv.fromUsername} (${inv.lobbyCode})</span>
-                  <div style="display:flex;gap:4px;">
-                    <button class="btn btn-primary btn-sm" data-acc-ri="${inv.id}">Accept</button>
-                    <button class="btn btn-danger-outline btn-sm" data-dec-ri="${inv.id}">Decline</button>
-                  </div>
-                </div>
-              `).join('')}
-            </div>
-          ` : ''}
-
-          <div style="margin-top:8px;">
-            <strong style="font-size:0.8rem;">Friends List (${social.friends.length})</strong>
-            ${social.friends.length === 0 ? '<p class="car-tag">No friends added yet. Search by unique username above.</p>' : social.friends.map((f) => `
-              <div class="setting-row" style="margin-top:6px;">
-                <span><strong>${f.username}</strong> <span class="lock-tag">${f.status === 'online' ? '🟢 Online' : f.status === 'in_race' ? '🏎️ In a race' : '⚫ Offline'}</span></span>
-                <button class="btn btn-secondary btn-sm" data-invite-friend="${f.username}">🏁 Race Request</button>
+          <p class="car-tag">Your UID: <strong>${escapeHtml(profile.uid || 'Connecting...')}</strong></p>
+          ${friendsList.length === 0 ? '<p class="car-tag">No friends yet. Open Manage Friends to add by UID!</p>' : friendsList.map((f) => `
+            <div class="setting-row" style="margin-top:6px;">
+              <span>
+                <span class="status-dot ${escapeHtml(f.status || 'offline')}"></span>
+                <strong>${escapeHtml(f.username)}</strong>
+                <span class="lock-tag">Lv.${f.level || 1}</span>
+              </span>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                ${f.currentRoomCode ? `<button class="btn btn-primary btn-sm" data-join-friend-room="${escapeHtml(f.currentRoomCode)}">🚀 Join Lobby</button>` : ''}
+                <button class="btn btn-secondary btn-sm" data-invite-friend-uid="${escapeHtml(f.uid)}" ${f.status === 'offline' ? 'disabled' : ''}>🏁 Invite</button>
               </div>
-            `).join('')}
-          </div>
+            </div>
+          `).join('')}
         </div>
       </div>
     `;
 
     document.getElementById('btn-register-name').addEventListener('click', async () => {
       const name = document.getElementById('online-name-input').value.trim();
-      const check = this.friends.validateUsernameInput(name);
       const msg = document.getElementById('online-status-msg');
-      if (!check.ok) {
-        msg.textContent = check.error;
+      const res = await BackendClient.updateUsername(profile.sessionToken || '', name, profile.country || 'US');
+      if (!res.ok) {
+        msg.textContent = res.error || 'Could not update username.';
         return;
       }
-      this.save.data.playerProfile.displayName = check.username;
+      this.save.data.playerProfile.displayName = res.data?.username || name;
       this.save.save();
-      const res = await BackendClient.registerDisplayName(check.username, profile.country || 'US', this.auth?.user?.sub || '');
-      msg.textContent = res.ok
-        ? `Username "${check.username}" reserved globally!`
-        : `Saved "${check.username}" locally (Global uniqueness requires backend DATABASE_URL).`;
+      this.refreshMenuSummary();
+      msg.textContent = `Username "${this.save.data.playerProfile.displayName}" saved!`;
     });
 
-    document.getElementById('btn-send-friend-req').addEventListener('click', async () => {
-      const target = document.getElementById('friend-search-input').value.trim();
-      const res = await this.friends.searchAndSendFriendRequest(target);
-      document.getElementById('online-status-msg').textContent = res.ok ? res.notice : res.error;
-    });
+    document.getElementById('btn-online-open-friends')?.addEventListener('click', () => this.openFriendsScreen());
 
-    body.querySelectorAll('[data-acc-fr]').forEach((b) => {
-      b.addEventListener('click', () => this.friends.respondToFriendRequest(b.dataset.accFr, true));
-    });
-    body.querySelectorAll('[data-dec-fr]').forEach((b) => {
-      b.addEventListener('click', () => this.friends.respondToFriendRequest(b.dataset.decFr, false));
-    });
-    body.querySelectorAll('[data-acc-ri]').forEach((b) => {
-      b.addEventListener('click', () => this.friends.respondToRaceInvite(b.dataset.accRi, true));
-    });
-    body.querySelectorAll('[data-dec-ri]').forEach((b) => {
-      b.addEventListener('click', () => this.friends.respondToRaceInvite(b.dataset.decRi, false));
-    });
-    body.querySelectorAll('[data-invite-friend]').forEach((b) => {
+    body.querySelectorAll('[data-join-friend-room]').forEach((b) => {
       b.addEventListener('click', () => {
-        const res = this.friends.sendRaceInvite(b.dataset.inviteFriend, this.save.data.selectedTrackId);
-        document.getElementById('online-status-msg').textContent = res.ok ? `Race request sent to ${b.dataset.inviteFriend}!` : res.error;
+        const code = b.dataset.joinFriendRoom;
+        if (!profile.sessionToken) return;
+        this.roomChatMessages = [];
+        this.multiplayer.connect(code, profile.sessionToken, this.save.data.selectedCarId);
       });
     });
 
-    document.getElementById('btn-lobby-ready')?.addEventListener('click', () => this.friends.toggleReady());
-    document.getElementById('btn-lobby-leave')?.addEventListener('click', () => this.friends.leaveLobby());
-    document.getElementById('btn-lobby-start')?.addEventListener('click', () => this.engine.startRace('online'));
+    body.querySelectorAll('[data-invite-friend-uid]').forEach((b) => {
+      b.addEventListener('click', async () => {
+        await this.inviteFriendToRace(b.dataset.inviteFriendUid);
+      });
+    });
 
     const token = profile.sessionToken || '';
     const createAndJoin = async (isPrivate) => {
@@ -1442,5 +1476,451 @@ export class UIManager {
         statusEl.textContent = subRes.data?.sentinelFlag || subRes.data?.error || 'Submission Rejected';
       }
     }
+  }
+
+  async ensureServerSession() {
+    const profile = this.save.data.playerProfile;
+    if (profile.sessionToken && profile.uid) {
+      this.friends.startPolling(20000);
+      return;
+    }
+    const res = await BackendClient.guestAuth(profile.sessionToken || '');
+    if (res.ok && res.data?.sessionToken && res.data?.player) {
+      profile.sessionToken = res.data.sessionToken;
+      profile.uid = res.data.player.uid;
+      profile.accountId = res.data.player.id;
+      if (!profile.displayName && res.data.player.username) {
+        profile.displayName = res.data.player.username;
+      }
+      this.save.save();
+      this.refreshMenuSummary();
+      if (this.screens.profile?.classList.contains('active')) {
+        this.renderProfileScreen();
+      }
+      this.friends.startPolling(20000);
+    }
+  }
+
+  updateFriendsBadges() {
+    const reqCount = this.friends.getPendingCount();
+    const friendCount = this.friends.friends.length;
+    for (const id of ['friends-req-badge', 'menu-friends-badge', 'friends-tab-badge']) {
+      const el = document.getElementById(id);
+      if (!el) continue;
+      el.textContent = String(reqCount);
+      el.classList.toggle('hidden', reqCount <= 0);
+    }
+    const tabCount = document.getElementById('friends-tab-count');
+    if (tabCount) tabCount.textContent = String(friendCount);
+  }
+
+  async copyUid(uid) {
+    if (!uid) return;
+    try {
+      await navigator.clipboard.writeText(uid);
+      this.onToast(`Copied UID: ${uid}`);
+    } catch {
+      this.onToast(`Your UID: ${uid}`);
+    }
+  }
+
+  async shareUid(uid) {
+    if (!uid) return;
+    const text = `Add me on Turbo Rush 3D! My UID is ${uid}`;
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: 'Turbo Rush 3D Friend UID', text, url: window.location.href });
+        return;
+      } catch {
+        // User canceled or share unsupported; fall back to copy
+      }
+    }
+    await this.copyUid(uid);
+  }
+
+  openFriendsScreen() {
+    this.showScreen('friends');
+    this.renderFriendsScreen();
+    this.friends.refreshState();
+  }
+
+  async renderProfileScreen() {
+    const body = document.getElementById('profile-body');
+    if (!body) return;
+
+    if (this.viewingProfileUid) {
+      body.innerHTML = '<div class="lb-empty">Loading player profile...</div>';
+      const res = await BackendClient.getPublicProfile(this.viewingProfileUid);
+      if (!res.ok || !res.data?.profile) {
+        body.innerHTML = `
+          <div class="lb-empty">
+            <p>${escapeHtml(res.error || 'Unable to load player profile.')}</p>
+            <button id="btn-prof-back-friends" class="btn btn-secondary">← Back to Friends</button>
+          </div>
+        `;
+        document.getElementById('btn-prof-back-friends')?.addEventListener('click', () => {
+          this.viewingProfileUid = null;
+          this.openFriendsScreen();
+        });
+        return;
+      }
+      const p = res.data.profile;
+      const xpInLevel = (p.xp || 0) % 250;
+      const xpPct = Math.min(100, Math.round((xpInLevel / 250) * 100));
+      const favCar = getCarById(p.favoriteCar || 'c01')?.name || p.favoriteCar || 'Street Coupe';
+      body.innerHTML = `
+        <div class="profile-header-card">
+          <div>
+            <div class="car-tag"><span class="status-dot ${escapeHtml(p.status || 'offline')}"></span>${p.status === 'in_race' ? 'In a race' : p.status === 'online' ? 'Online' : 'Offline'} • ${escapeHtml(p.country || 'US')}</div>
+            <h2 style="margin:4px 0;">${escapeHtml(p.username)}</h2>
+            <div class="car-tag">Level ${p.level || 1} • ${p.xp || 0} XP (${xpInLevel}/250 to Lv.${(p.level || 1) + 1})</div>
+            <div class="xp-bar-track"><div class="xp-bar-fill" style="width:${xpPct}%"></div></div>
+          </div>
+          <div class="profile-uid-box">
+            <span class="car-tag">UID:</span>
+            <span class="profile-uid-code">${escapeHtml(p.uid)}</span>
+            <button id="btn-prof-copy-uid" class="btn btn-secondary btn-sm">📋 Copy UID</button>
+          </div>
+        </div>
+        <div class="profile-stats-grid">
+          <div class="profile-stat-card"><div class="profile-stat-label">Races Won</div><div class="profile-stat-val">${p.wins || 0}</div></div>
+          <div class="profile-stat-card"><div class="profile-stat-label">Total Races</div><div class="profile-stat-val">${p.racesCompleted || 0}</div></div>
+          <div class="profile-stat-card"><div class="profile-stat-label">Best Time</div><div class="profile-stat-val">${p.bestTimeSec ? formatTime(p.bestTimeSec) : '--'}</div></div>
+          <div class="profile-stat-card"><div class="profile-stat-label">Total Distance</div><div class="profile-stat-val">${Number(p.totalDistanceKm || 0).toFixed(1)} km</div></div>
+          <div class="profile-stat-card"><div class="profile-stat-label">Near Misses</div><div class="profile-stat-val">${p.nearMisses || 0}</div></div>
+          <div class="profile-stat-card"><div class="profile-stat-label">Favorite Car</div><div class="profile-stat-val" style="font-size:0.95rem;">${escapeHtml(favCar)}</div></div>
+          <div class="profile-stat-card"><div class="profile-stat-label">Friends</div><div class="profile-stat-val">${p.friendCount || 0}</div></div>
+        </div>
+        <div>
+          <button id="btn-prof-back-friends" class="btn btn-secondary">← Back to Friends</button>
+        </div>
+      `;
+      document.getElementById('btn-prof-copy-uid')?.addEventListener('click', () => this.copyUid(p.uid));
+      document.getElementById('btn-prof-back-friends')?.addEventListener('click', () => {
+        this.viewingProfileUid = null;
+        this.openFriendsScreen();
+      });
+      return;
+    }
+
+    const profile = this.save.data.playerProfile || {};
+    const stats = this.save.data.stats || {};
+    const xp = Number(stats.xp || 0);
+    const level = Math.floor(xp / 250) + 1;
+    const xpInLevel = xp % 250;
+    const xpPct = Math.min(100, Math.round((xpInLevel / 250) * 100));
+    const favCar = getCarById(this.save.data.selectedCarId)?.name || 'Apex GT-R';
+    const uid = profile.uid || 'Connecting...';
+    const friendCount = this.friends.friends.length;
+
+    body.innerHTML = `
+      <div class="profile-header-card">
+        <div style="flex:1;min-width:240px;">
+          <div class="car-tag"><span class="status-dot online"></span>Online • ${escapeHtml(profile.country || 'US')}</div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0;">
+            <input id="profile-name-input" class="ui-input" maxlength="24" value="${escapeHtml(profile.displayName || 'Guest')}" placeholder="Display Name (3-24 chars)" />
+            <button id="btn-profile-save-name" class="btn btn-primary btn-sm">Save Name</button>
+          </div>
+          <div id="profile-name-status" class="car-tag"></div>
+          <div class="car-tag" style="margin-top:6px;">Level ${level} • ${xp} XP (${xpInLevel}/250 to Lv.${level + 1})</div>
+          <div class="xp-bar-track"><div class="xp-bar-fill" style="width:${xpPct}%"></div></div>
+        </div>
+
+        <div class="profile-uid-box">
+          <span class="car-tag">UID:</span>
+          <span class="profile-uid-code">${escapeHtml(uid)}</span>
+          <button id="btn-prof-copy-uid" class="btn btn-secondary btn-sm" ${profile.uid ? '' : 'disabled'}>📋 Copy UID</button>
+          <button id="btn-prof-share-uid" class="btn btn-primary btn-sm" ${profile.uid ? '' : 'disabled'}>📤 Share UID</button>
+        </div>
+      </div>
+
+      <div class="profile-stats-grid">
+        <div class="profile-stat-card"><div class="profile-stat-label">Races Won</div><div class="profile-stat-val">${stats.wins || 0}</div></div>
+        <div class="profile-stat-card"><div class="profile-stat-label">Total Races</div><div class="profile-stat-val">${stats.racesCompleted || 0}</div></div>
+        <div class="profile-stat-card"><div class="profile-stat-label">Best Time</div><div class="profile-stat-val">${stats.bestTimeSec ? formatTime(stats.bestTimeSec) : '--'}</div></div>
+        <div class="profile-stat-card"><div class="profile-stat-label">Total Distance</div><div class="profile-stat-val">${Number(stats.totalDistanceKm || 0).toFixed(1)} km</div></div>
+        <div class="profile-stat-card"><div class="profile-stat-label">Near Misses</div><div class="profile-stat-val">${stats.nearMisses || 0}</div></div>
+        <div class="profile-stat-card"><div class="profile-stat-label">Credits</div><div class="profile-stat-val">${this.save.data.credits || 0} CR</div></div>
+        <div class="profile-stat-card"><div class="profile-stat-label">Favorite Car</div><div class="profile-stat-val" style="font-size:0.95rem;">${escapeHtml(favCar)}</div></div>
+        <div class="profile-stat-card">
+          <div class="profile-stat-label">Friends</div>
+          <div class="profile-stat-val">${friendCount}</div>
+          <button id="btn-prof-open-friends" class="btn btn-secondary btn-sm" style="margin-top:6px;width:100%;">👥 Open Friends</button>
+        </div>
+      </div>
+    `;
+
+    document.getElementById('btn-prof-copy-uid')?.addEventListener('click', () => this.copyUid(profile.uid));
+    document.getElementById('btn-prof-share-uid')?.addEventListener('click', () => this.shareUid(profile.uid));
+    document.getElementById('btn-prof-open-friends')?.addEventListener('click', () => this.openFriendsScreen());
+
+    document.getElementById('btn-profile-save-name')?.addEventListener('click', async () => {
+      const input = document.getElementById('profile-name-input');
+      const status = document.getElementById('profile-name-status');
+      const name = input.value.trim();
+      if (!/^[a-zA-Z0-9_-]{3,24}$/.test(name)) {
+        status.textContent = 'Name must be 3–24 characters (letters, numbers, _ or -).';
+        return;
+      }
+      status.textContent = 'Saving...';
+      if (!profile.sessionToken) await this.ensureServerSession();
+      const res = await BackendClient.updateUsername(profile.sessionToken || '', name, profile.country || 'US');
+      if (!res.ok) {
+        status.textContent = res.error || 'Could not update display name.';
+        return;
+      }
+      this.save.data.playerProfile.displayName = res.data?.username || name;
+      this.save.save();
+      this.refreshMenuSummary();
+      status.textContent = 'Display name updated!';
+    });
+  }
+
+  renderFriendsScreen() {
+    const body = document.getElementById('friends-body');
+    if (!body) return;
+    this.updateFriendsBadges();
+
+    const myUid = this.save.data.playerProfile?.uid || '';
+    const tab = this.activeFriendsTab || 'friends';
+
+    if (this.friends.loading && this.friends.friends.length === 0 && this.friends.incomingRequests.length === 0) {
+      body.innerHTML = '<div class="lb-empty">Loading friends &amp; requests...</div>';
+      return;
+    }
+
+    const errorBanner = this.friends.error
+      ? `<div class="lb-empty" style="border-color:#ef4444;color:#fca5a5;">${escapeHtml(this.friends.error)}</div>`
+      : '';
+
+    if (tab === 'friends') {
+      const list = this.friends.friends;
+      body.innerHTML = `
+        ${errorBanner}
+        ${list.length === 0 ? `
+          <div class="lb-empty">
+            <p>No friends yet. Share your UID!</p>
+            ${myUid ? `<div style="display:flex;justify-content:center;gap:8px;flex-wrap:wrap;margin-top:8px;">
+              <span class="profile-uid-code">${escapeHtml(myUid)}</span>
+              <button id="btn-empty-share-uid" class="btn btn-primary btn-sm">📤 Share UID</button>
+            </div>` : ''}
+          </div>
+        ` : list.map((f) => {
+          const statusLabel = f.status === 'in_race' ? 'In a race' : f.status === 'online' ? 'Online' : 'Offline';
+          const lastSeen = f.lastActiveAt ? new Date(f.lastActiveAt).toLocaleDateString() : 'Recently';
+          return `
+            <div class="friend-row">
+              <div>
+                <div>
+                  <span class="status-dot ${escapeHtml(f.status || 'offline')}"></span>
+                  <strong>${escapeHtml(f.username)}</strong>
+                  <span class="lock-tag">Lv.${f.level || 1}</span>
+                  <span class="car-tag">UID: ${escapeHtml(f.uid)}</span>
+                </div>
+                <div class="car-tag">${statusLabel} • Last seen: ${escapeHtml(lastSeen)}</div>
+              </div>
+              <div class="friend-actions">
+                ${f.currentRoomCode ? `<button class="btn btn-primary btn-sm" data-fr-join="${escapeHtml(f.currentRoomCode)}">🚀 Join Lobby</button>` : ''}
+                <button class="btn btn-primary btn-sm" data-fr-invite="${escapeHtml(f.uid)}" ${f.status === 'offline' ? 'disabled' : ''}>🏁 Invite to Race</button>
+                <button class="btn btn-secondary btn-sm" data-fr-profile="${escapeHtml(f.uid)}">🪪 View Profile</button>
+                <button class="btn btn-danger-outline btn-sm" data-fr-remove="${escapeHtml(f.uid)}" data-fr-name="${escapeHtml(f.username)}">Remove</button>
+                <button class="btn btn-ghost btn-sm" data-fr-block="${escapeHtml(f.uid)}" data-fr-name="${escapeHtml(f.username)}">Block</button>
+              </div>
+            </div>
+          `;
+        }).join('')}
+      `;
+
+      document.getElementById('btn-empty-share-uid')?.addEventListener('click', () => this.shareUid(myUid));
+
+      body.querySelectorAll('[data-fr-join]').forEach((b) => {
+        b.addEventListener('click', () => {
+          const token = this.save.data.playerProfile?.sessionToken || '';
+          if (!token) return;
+          this.roomChatMessages = [];
+          this.multiplayer.connect(b.dataset.frJoin, token, this.save.data.selectedCarId);
+          this.renderOnlineLobby();
+          this.showScreen('online');
+        });
+      });
+
+      body.querySelectorAll('[data-fr-invite]').forEach((b) => {
+        b.addEventListener('click', async () => {
+          await this.inviteFriendToRace(b.dataset.frInvite);
+        });
+      });
+
+      body.querySelectorAll('[data-fr-profile]').forEach((b) => {
+        b.addEventListener('click', () => {
+          this.viewingProfileUid = b.dataset.frProfile;
+          this.showScreen('profile');
+          this.renderProfileScreen();
+        });
+      });
+
+      body.querySelectorAll('[data-fr-remove]').forEach((b) => {
+        b.addEventListener('click', () => {
+          this.openConfirmModal(
+            'Remove Friend',
+            `Remove ${b.dataset.frName} from your friends list?`,
+            async () => {
+              const res = await this.friends.removeFriend(b.dataset.frRemove);
+              this.onToast(res.ok ? res.notice : res.error);
+            }
+          );
+        });
+      });
+
+      body.querySelectorAll('[data-fr-block]').forEach((b) => {
+        b.addEventListener('click', () => {
+          this.openConfirmModal(
+            'Block Player',
+            `Block ${b.dataset.frName}? They will be removed from your friends list and cannot send requests or race invites.`,
+            async () => {
+              const res = await this.friends.blockPlayer(b.dataset.frBlock);
+              this.onToast(res.ok ? res.notice : res.error);
+            }
+          );
+        });
+      });
+      return;
+    }
+
+    if (tab === 'requests') {
+      const incoming = this.friends.incomingRequests;
+      const outgoing = this.friends.outgoingRequests;
+      body.innerHTML = `
+        ${errorBanner}
+        <h3 style="font-size:0.9rem;">Incoming Requests (${incoming.length})</h3>
+        ${incoming.length === 0 ? '<div class="lb-empty">No incoming friend requests.</div>' : incoming.map((r) => `
+          <div class="friend-row">
+            <div>
+              <strong>${escapeHtml(r.username)}</strong>
+              <span class="lock-tag">Lv.${r.level || 1}</span>
+              <span class="car-tag">UID: ${escapeHtml(r.uid)}</span>
+            </div>
+            <div class="friend-actions">
+              <button class="btn btn-primary btn-sm" data-req-acc="${escapeHtml(r.id)}">Accept</button>
+              <button class="btn btn-danger-outline btn-sm" data-req-dec="${escapeHtml(r.id)}">Decline</button>
+            </div>
+          </div>
+        `).join('')}
+
+        <h3 style="font-size:0.9rem;margin-top:8px;">Outgoing Requests (${outgoing.length})</h3>
+        ${outgoing.length === 0 ? '<div class="lb-empty">No outgoing friend requests.</div>' : outgoing.map((r) => `
+          <div class="friend-row">
+            <div>
+              <strong>${escapeHtml(r.username)}</strong>
+              <span class="lock-tag">Pending</span>
+              <span class="car-tag">UID: ${escapeHtml(r.uid)}</span>
+            </div>
+            <div class="friend-actions">
+              <button class="btn btn-ghost btn-sm" data-req-cancel="${escapeHtml(r.id)}">Cancel</button>
+            </div>
+          </div>
+        `).join('')}
+      `;
+
+      body.querySelectorAll('[data-req-acc]').forEach((b) => {
+        b.addEventListener('click', async () => {
+          const res = await this.friends.respondToFriendRequest(b.dataset.reqAcc, true);
+          this.onToast(res.ok ? res.notice : res.error);
+        });
+      });
+      body.querySelectorAll('[data-req-dec]').forEach((b) => {
+        b.addEventListener('click', async () => {
+          const res = await this.friends.respondToFriendRequest(b.dataset.reqDec, false);
+          this.onToast(res.ok ? res.notice : res.error);
+        });
+      });
+      body.querySelectorAll('[data-req-cancel]').forEach((b) => {
+        b.addEventListener('click', async () => {
+          const res = await this.friends.cancelFriendRequest(b.dataset.reqCancel);
+          this.onToast(res.ok ? res.notice : res.error);
+        });
+      });
+      return;
+    }
+
+    // Add Friend tab
+    body.innerHTML = `
+      ${errorBanner}
+      <div class="settings-group">
+        <h3>YOUR UID</h3>
+        <div class="profile-uid-box">
+          <span class="profile-uid-code">${escapeHtml(myUid || 'Connecting...')}</span>
+          <button id="btn-addtab-copy-uid" class="btn btn-secondary btn-sm" ${myUid ? '' : 'disabled'}>📋 Copy UID</button>
+          <button id="btn-addtab-share-uid" class="btn btn-primary btn-sm" ${myUid ? '' : 'disabled'}>📤 Share UID</button>
+        </div>
+      </div>
+      <div class="settings-group">
+        <h3>SEND FRIEND REQUEST BY UID</h3>
+        <p class="car-tag">Enter your friend's 8-character UID (e.g. K7M9P2QR).</p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
+          <input id="add-friend-uid-input" class="ui-input" maxlength="8" style="text-transform:uppercase;letter-spacing:2px;max-width:200px;" placeholder="8-CHAR UID" />
+          <button id="btn-add-friend-send" class="btn btn-primary">Send Request</button>
+        </div>
+        <div id="add-friend-status" class="car-tag" style="margin-top:8px;"></div>
+      </div>
+    `;
+
+    document.getElementById('btn-addtab-copy-uid')?.addEventListener('click', () => this.copyUid(myUid));
+    document.getElementById('btn-addtab-share-uid')?.addEventListener('click', () => this.shareUid(myUid));
+    document.getElementById('btn-add-friend-send')?.addEventListener('click', async () => {
+      const input = document.getElementById('add-friend-uid-input');
+      const status = document.getElementById('add-friend-status');
+      status.textContent = 'Sending request...';
+      const res = await this.friends.sendFriendRequest(input.value);
+      status.textContent = res.ok ? res.notice : res.error;
+      status.style.color = res.ok ? '#86efac' : '#fca5a5';
+      if (res.ok) input.value = '';
+    });
+  }
+
+  async inviteFriendToRace(targetUid) {
+    const token = this.save.data.playerProfile?.sessionToken || '';
+    if (!token) {
+      this.onToast('Connecting to server...');
+      return;
+    }
+
+    let roomCode = this.multiplayer.connected && this.currentRoomState?.room?.code
+      ? this.currentRoomState.room.code
+      : '';
+
+    if (!roomCode) {
+      const created = await BackendClient.createRoom(token, {
+        isPrivate: true,
+        trackId: this.save.data.selectedTrackId,
+        mode: 'race',
+      });
+      if (!created.ok || !created.data?.code) {
+        this.onToast(created.error || 'Could not create race lobby.');
+        return;
+      }
+      roomCode = created.data.code;
+      this.roomChatMessages = [];
+      this.multiplayer.connect(roomCode, token, this.save.data.selectedCarId);
+    }
+
+    const res = await this.friends.sendRaceInvite(targetUid, roomCode, this.save.data.selectedTrackId);
+    this.onToast(res.ok ? `Race invite sent! (Lobby ${roomCode})` : res.error);
+  }
+
+  showRaceInviteModal(invite) {
+    this.pendingInvite = invite;
+    const textEl = document.getElementById('race-invite-text');
+    const trackName = getTrackById(invite.trackId || 't01')?.name || 'Circuit Race';
+    if (textEl) {
+      textEl.textContent = `${invite.fromUsername} (Lv.${invite.fromLevel || 1}) invited you to race on ${trackName} (Room ${invite.roomCode})!`;
+    }
+    document.getElementById('race-invite-modal')?.classList.add('active');
+  }
+
+  openConfirmModal(title, text, onConfirm) {
+    document.getElementById('friend-confirm-title').textContent = title;
+    document.getElementById('friend-confirm-text').textContent = text;
+    this.pendingConfirmAction = onConfirm;
+    document.getElementById('friend-confirm-modal')?.classList.add('active');
   }
 }

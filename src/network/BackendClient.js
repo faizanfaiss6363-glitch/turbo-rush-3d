@@ -106,4 +106,71 @@ export const BackendClient = {
       body: JSON.stringify({ action, ...body }),
     });
   },
+
+  async guestAuth(sessionToken = '') {
+    return apiFetch('/api/auth/guest', {
+      method: 'POST',
+      body: JSON.stringify({ sessionToken }),
+    });
+  },
+
+  async getPublicProfile(uid) {
+    const q = encodeURIComponent(String(uid || '').trim().toUpperCase());
+    return apiFetch(`/api/profile?uid=${q}`, { method: 'GET' });
+  },
+
+  async getFriendsState(sessionToken) {
+    return apiFetch('/api/friends/state', {
+      method: 'GET',
+      headers: sessionToken ? { Authorization: `Bearer ${sessionToken}` } : {},
+    });
+  },
+
+  async sendFriendRequest(sessionToken, targetUid) {
+    return apiFetch('/api/friends/request', {
+      method: 'POST',
+      headers: sessionToken ? { Authorization: `Bearer ${sessionToken}` } : {},
+      body: JSON.stringify({ targetUid }),
+    });
+  },
+
+  async respondFriendRequest(sessionToken, requestId, accept) {
+    return apiFetch('/api/friends/respond', {
+      method: 'POST',
+      headers: sessionToken ? { Authorization: `Bearer ${sessionToken}` } : {},
+      body: JSON.stringify({ requestId, accept: Boolean(accept) }),
+    });
+  },
+
+  async cancelFriendRequest(sessionToken, requestId) {
+    return apiFetch('/api/friends/cancel', {
+      method: 'POST',
+      headers: sessionToken ? { Authorization: `Bearer ${sessionToken}` } : {},
+      body: JSON.stringify({ requestId }),
+    });
+  },
+
+  async removeFriend(sessionToken, targetUid) {
+    return apiFetch('/api/friends/remove', {
+      method: 'POST',
+      headers: sessionToken ? { Authorization: `Bearer ${sessionToken}` } : {},
+      body: JSON.stringify({ targetUid }),
+    });
+  },
+
+  async blockPlayer(sessionToken, targetUid) {
+    return apiFetch('/api/friends/block', {
+      method: 'POST',
+      headers: sessionToken ? { Authorization: `Bearer ${sessionToken}` } : {},
+      body: JSON.stringify({ targetUid }),
+    });
+  },
+
+  async sendOrRespondRaceInvite(sessionToken, payload) {
+    return apiFetch('/api/friends/invite', {
+      method: 'POST',
+      headers: sessionToken ? { Authorization: `Bearer ${sessionToken}` } : {},
+      body: JSON.stringify(payload || {}),
+    });
+  },
 };

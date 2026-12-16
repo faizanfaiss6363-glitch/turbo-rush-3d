@@ -17,6 +17,8 @@
         <span>TURBO RUSH 3D</span>
       </div>
       <div class="topbar-right">
+        <button id="btn-open-profile" class="btn btn-ghost btn-sm" title="Player Profile &amp; UID">🪪 Profile</button>
+        <button id="btn-open-friends" class="btn btn-ghost btn-sm" title="Friends &amp; Race Invites">👥 Friends <span id="friends-req-badge" class="badge-pill hidden">0</span></button>
         <button id="btn-open-account" class="btn btn-ghost btn-sm" title="Google Sign-In &amp; Save/Load">👤 <span id="topbar-account-name">Guest</span></button>
         <div class="credit-pill" title="Earned Credits">
           <span class="coin-icon">CR</span>
@@ -88,6 +90,10 @@
               <div>🌃 OPEN WORLD <span id="badge-ow-lock" class="lock-tag">Unlocks at Race 31</span></div>
               <div class="prog-mini-track"><div id="bar-ow-prog" class="prog-mini-fill" style="width:0%"></div></div>
             </button>
+          </div>
+          <div class="menu-secondary-row">
+            <button id="btn-menu-profile" class="btn btn-secondary">🪪 PROFILE &amp; UID</button>
+            <button id="btn-menu-friends" class="btn btn-secondary">👥 FRIENDS <span id="menu-friends-badge" class="badge-pill hidden">0</span></button>
           </div>
           <button id="btn-open-settings" class="btn btn-ghost">⚙️ GRAPHICS &amp; AUDIO SETTINGS</button>
         </div>
@@ -236,6 +242,39 @@
           <button id="btn-account-back" class="btn btn-ghost">← Back to Menu</button>
         </div>
         <div id="account-body" class="garage-grid"></div>
+      </div>
+    </section>
+
+    <!-- PLAYER PROFILE & UID SCREEN -->
+    <section id="screen-profile" class="overlay-screen">
+      <div class="panel-wide card-glass">
+        <div class="panel-header">
+          <div>
+            <h2>PLAYER PROFILE</h2>
+            <p class="panel-sub">Your permanent UID, level progression, and racing stats.</p>
+          </div>
+          <button id="btn-profile-back" class="btn btn-ghost">← Back to Menu</button>
+        </div>
+        <div id="profile-body" class="profile-layout"></div>
+      </div>
+    </section>
+
+    <!-- FRIENDS & REQUESTS SCREEN -->
+    <section id="screen-friends" class="overlay-screen">
+      <div class="panel-wide card-glass">
+        <div class="panel-header">
+          <div>
+            <h2>FRIENDS &amp; RACE INVITES</h2>
+            <p class="panel-sub">Add players by their 8-character UID, manage requests, and invite friends to races.</p>
+          </div>
+          <button id="btn-friends-back" class="btn btn-ghost">← Back to Menu</button>
+        </div>
+        <div class="tabs-bar" id="friends-tabs">
+          <button class="tab-btn active" data-friends-tab="friends">Friends (<span id="friends-tab-count">0</span>)</button>
+          <button class="tab-btn" data-friends-tab="requests">Requests <span id="friends-tab-badge" class="badge-pill hidden">0</span></button>
+          <button class="tab-btn" data-friends-tab="add">Add Friend</button>
+        </div>
+        <div id="friends-body" class="friends-body"></div>
       </div>
     </section>
 
@@ -451,6 +490,30 @@
           <button id="btn-results-restart" class="btn btn-primary">↻ Race Again</button>
           <button id="btn-results-garage" class="btn btn-secondary">🔧 Upgrade in Garage</button>
           <button id="btn-results-menu" class="btn btn-ghost">Main Menu</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- INCOMING RACE INVITE POPUP -->
+    <section id="race-invite-modal" class="overlay-screen modal-dim">
+      <div class="modal-card card-glass" style="max-width:420px;">
+        <h2>🏁 RACE INVITE</h2>
+        <p class="modal-sub" id="race-invite-text">A friend invited you to a race!</p>
+        <div class="modal-actions">
+          <button id="btn-invite-join" class="btn btn-primary">▶ Join Race</button>
+          <button id="btn-invite-decline" class="btn btn-ghost">Decline</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- CONFIRM REMOVE/BLOCK DIALOG -->
+    <section id="friend-confirm-modal" class="overlay-screen modal-dim">
+      <div class="modal-card card-glass" style="max-width:400px;">
+        <h2 id="friend-confirm-title">Confirm Action</h2>
+        <p class="modal-sub" id="friend-confirm-text">Are you sure?</p>
+        <div class="modal-actions">
+          <button id="btn-friend-confirm-yes" class="btn btn-primary">Confirm</button>
+          <button id="btn-friend-confirm-no" class="btn btn-ghost">Cancel</button>
         </div>
       </div>
     </section>

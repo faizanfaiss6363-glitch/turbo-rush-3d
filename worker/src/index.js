@@ -1,5 +1,14 @@
-import { corsHeaders, json, requirePlayer, handleGoogleAuth, handleUpdateUsername, handleSaveProfile } from './auth.js';
+import { corsHeaders, json, requirePlayer, handleGuestAuth, handleGoogleAuth, handleUpdateUsername, handleGetPublicProfile, handleSaveProfile } from './auth.js';
 import { handleGetLeaderboard, handleSubmitDistance } from './leaderboard.js';
+import {
+  handleFriendsState,
+  handleSendFriendRequest,
+  handleRespondFriendRequest,
+  handleCancelFriendRequest,
+  handleRemoveFriend,
+  handleBlockPlayer,
+  handleRaceInvite,
+} from './friends.js';
 import { RaceRoomDO } from './durable/RaceRoomDO.js';
 import { RoomDirectoryDO } from './durable/RoomDirectoryDO.js';
 
@@ -20,14 +29,43 @@ export default {
       }
 
       // Auth & Player Profile
+      if (path === '/api/auth/guest' && request.method === 'POST') {
+        return handleGuestAuth(request, env);
+      }
       if (path === '/api/auth/google' && request.method === 'POST') {
         return handleGoogleAuth(request, env);
       }
       if (path === '/api/auth/username' && request.method === 'POST') {
         return handleUpdateUsername(request, env);
       }
+      if (path === '/api/profile' && request.method === 'GET') {
+        return handleGetPublicProfile(request, env);
+      }
       if (path === '/api/profile/save' && request.method === 'POST') {
         return handleSaveProfile(request, env);
+      }
+
+      // Friends, Requests, Blocking & Race Invites
+      if (path === '/api/friends/state' && request.method === 'GET') {
+        return handleFriendsState(request, env);
+      }
+      if (path === '/api/friends/request' && request.method === 'POST') {
+        return handleSendFriendRequest(request, env);
+      }
+      if (path === '/api/friends/respond' && request.method === 'POST') {
+        return handleRespondFriendRequest(request, env);
+      }
+      if (path === '/api/friends/cancel' && request.method === 'POST') {
+        return handleCancelFriendRequest(request, env);
+      }
+      if (path === '/api/friends/remove' && request.method === 'POST') {
+        return handleRemoveFriend(request, env);
+      }
+      if (path === '/api/friends/block' && request.method === 'POST') {
+        return handleBlockPlayer(request, env);
+      }
+      if (path === '/api/friends/invite' && request.method === 'POST') {
+        return handleRaceInvite(request, env);
       }
 
       // Worldwide Leaderboards
