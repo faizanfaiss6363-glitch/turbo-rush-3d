@@ -1,37 +1,40 @@
 {
-  "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "turbo-rush-3d-api",
-  "main": "worker/src/index.js",
-  "compatibility_date": "2026-12-14",
-  "observability": {
-    "enabled": true,
-    "traces": {
-      "enabled": true
-    }
-  },
-  "d1_databases": [
-    {
-      "binding": "DB",
-      "database_name": "turbo-rush-3d-db",
-      "database_id": "LOCAL_OR_REPLACE_WITH_D1_ID"
-    }
-  ],
-  "durable_objects": {
-    "bindings": [
-      {
-        "name": "RACE_ROOM",
-        "class_name": "RaceRoomDO"
-      },
-      {
-        "name": "ROOM_DIRECTORY",
-        "class_name": "RoomDirectoryDO"
-      }
-    ]
-  },
-  "migrations": [
-    {
-      "tag": "v1",
-      "new_sqlite_classes": ["RaceRoomDO", "RoomDirectoryDO"]
-    }
-  ]
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "turbo-rush-3d-api",
+	"main": "worker/src/index.js",
+	"compatibility_date": "2026-12-14",
+	"observability": {
+		"enabled": true,
+		"traces": {
+			"enabled": true
+		}
+	},
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "turbo-rush-3d-db",
+			"database_id": "03d682bd-9d89-45d7-b3b0-fb1dbb81d76f"
+		}
+	],
+	"durable_objects": {
+		"bindings": [
+			{
+				"name": "RACE_ROOM",
+				"class_name": "RaceRoomDO"
+			},
+			{
+				"name": "ROOM_DIRECTORY",
+				"class_name": "RoomDirectoryDO"
+			}
+		]
+	},
+	"migrations": [
+		{
+			"tag": "v1",
+			"new_sqlite_classes": [
+				"RaceRoomDO",
+				"RoomDirectoryDO"
+			]
+		}
+	]
 }

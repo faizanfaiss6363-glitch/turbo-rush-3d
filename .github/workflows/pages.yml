@@ -30,7 +30,7 @@ jobs:
       - run: npm run build
         env:
           VITE_GOOGLE_CLIENT_ID: ${{ vars.VITE_GOOGLE_CLIENT_ID || '908169966673-798gm2qpfm62le8dj0j3v86hav1jckon.apps.googleusercontent.com' }}
-          VITE_WORKER_API_URL: ${{ vars.VITE_WORKER_API_URL || '' }}
+          VITE_WORKER_API_URL: ${{ vars.VITE_WORKER_API_URL || 'https://turbo-rush-3d-api.turbo-rush-3d.workers.dev' }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
