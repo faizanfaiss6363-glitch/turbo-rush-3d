@@ -22,15 +22,21 @@ export class GoogleAuthManager {
   }
 
   getClientId() {
-    return (
-      import.meta.env?.VITE_GOOGLE_CLIENT_ID ||
-      localStorage.getItem(CLIENT_ID_STORAGE_KEY) ||
-      ''
-    ).trim();
+    let stored = '';
+    try {
+      stored = localStorage.getItem(CLIENT_ID_STORAGE_KEY) || '';
+    } catch {
+      stored = '';
+    }
+    return (import.meta.env?.VITE_GOOGLE_CLIENT_ID || stored).trim();
   }
 
   setCustomClientId(clientId) {
-    localStorage.setItem(CLIENT_ID_STORAGE_KEY, String(clientId || '').trim());
+    try {
+      localStorage.setItem(CLIENT_ID_STORAGE_KEY, String(clientId || '').trim());
+    } catch {
+      // Ignore storage errors cleanly
+    }
   }
 
   loadStoredUser() {
@@ -99,7 +105,11 @@ export class GoogleAuthManager {
             picture: payload.picture || '',
             credential: response.credential,
           };
-          localStorage.setItem(ACTIVE_USER_KEY, JSON.stringify(this.user));
+          try {
+            localStorage.setItem(ACTIVE_USER_KEY, JSON.stringify(this.user));
+          } catch {
+            // Ignore storage errors
+          }
           this.onAuthChanged?.(this.user);
         } catch (err) {
           console.error('Google Sign-In parse error:', err);
@@ -119,7 +129,11 @@ export class GoogleAuthManager {
 
   signOut() {
     this.user = null;
-    localStorage.removeItem(ACTIVE_USER_KEY);
+    try {
+      localStorage.removeItem(ACTIVE_USER_KEY);
+    } catch {
+      // Ignore storage errors
+    }
     try {
       window.google?.accounts?.id?.disableAutoSelect();
     } catch {

@@ -26,8 +26,8 @@
       </div>
     </div>
 
-    <!-- FIRST-SCREEN GOOGLE SIGN-IN GATE -->
-    <section id="screen-signin" class="overlay-screen active">
+    <!-- OPTIONAL GOOGLE SIGN-IN SCREEN -->
+    <section id="screen-signin" class="overlay-screen">
       <div class="menu-hero card-glass" style="max-width:520px;text-align:center;">
         <div class="hero-badge">ACCOUNT REQUIRED</div>
         <h1>TURBO RUSH <span class="accent">3D</span></h1>
@@ -39,7 +39,7 @@
     </section>
 
     <!-- MAIN MENU -->
-    <section id="screen-menu" class="overlay-screen">
+    <section id="screen-menu" class="overlay-screen active">
       <div class="menu-hero card-glass">
         <div class="hero-badge">ARCADE 3D RACER</div>
         <h1>TURBO RUSH <span class="accent">3D</span></h1>
@@ -80,8 +80,14 @@
             <button id="btn-open-leaderboard" class="btn btn-secondary">🏆 GLOBAL RANKINGS</button>
           </div>
           <div class="menu-secondary-row">
-            <button id="btn-open-online" class="btn btn-secondary">🌐 ONLINE RACING <span id="badge-online-lock" class="lock-tag">🔒 Lv.15</span></button>
-            <button id="btn-open-world" class="btn btn-secondary">🌃 OPEN WORLD <span id="badge-ow-lock" class="lock-tag">🔒 Race 31</span></button>
+            <button id="btn-open-online" class="btn btn-secondary">
+              <div>🌐 ONLINE RACING <span id="badge-online-lock" class="lock-tag">Unlocks at Lv.15</span></div>
+              <div class="prog-mini-track"><div id="bar-online-prog" class="prog-mini-fill" style="width:0%"></div></div>
+            </button>
+            <button id="btn-open-world" class="btn btn-secondary">
+              <div>🌃 OPEN WORLD <span id="badge-ow-lock" class="lock-tag">Unlocks at Race 31</span></div>
+              <div class="prog-mini-track"><div id="bar-ow-prog" class="prog-mini-fill" style="width:0%"></div></div>
+            </button>
           </div>
           <button id="btn-open-settings" class="btn btn-ghost">⚙️ GRAPHICS &amp; AUDIO SETTINGS</button>
         </div>
@@ -389,6 +395,11 @@
       <div class="modal-card card-glass">
         <h2>RACE PAUSED</h2>
         <p class="modal-sub" id="pause-track-label">Sunset Coast Loop</p>
+        <div id="results-signin-prompt" class="settings-group hidden" style="margin:10px 0;padding:10px;text-align:left;">
+          <div style="font-size:0.82rem;margin-bottom:6px;">☁️ <strong>Playing as Guest.</strong> Sign in with Google to save your progress to the cloud &amp; join global rankings (your guest progress will be merged!).</div>
+          <button id="btn-results-signin" class="btn btn-secondary btn-sm">Sign in with Google</button>
+        </div>
+
         <div class="modal-actions">
           <button id="btn-resume" class="btn btn-primary">▶ Resume Race</button>
           <button id="btn-pause-mode" class="btn btn-secondary">Controls: PC (Switch to Mobile)</button>
@@ -428,6 +439,11 @@
             <span>Total Earned</span>
             <strong id="res-total">+400 CR</strong>
           </div>
+        </div>
+
+        <div id="results-signin-prompt" class="settings-group hidden" style="margin:10px 0;padding:10px;text-align:left;">
+          <div style="font-size:0.82rem;margin-bottom:6px;">☁️ <strong>Playing as Guest.</strong> Sign in with Google to save your progress to the cloud &amp; join global rankings (your guest progress will be merged!).</div>
+          <button id="btn-results-signin" class="btn btn-secondary btn-sm">Sign in with Google</button>
         </div>
 
         <div class="modal-actions">

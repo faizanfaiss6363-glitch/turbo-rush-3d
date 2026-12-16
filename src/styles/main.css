@@ -1498,3 +1498,56 @@ body.mode-mobile.orientation-portrait.dual-mode.in-gameplay .touch-drift {
   min-width: 120px;
   height: 44px;
 }
+
+/* Progression Mini-Bars & Touch Control Size/Opacity + 360x640 Safety */
+.prog-mini-track {
+  width: 100%;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  margin-top: 6px;
+  overflow: hidden;
+}
+
+.prog-mini-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #38bdf8, #4ade80);
+  border-radius: 999px;
+  transition: width 0.25s ease;
+}
+
+#mobile-controls {
+  opacity: var(--touch-opacity, 0.9);
+}
+
+#mobile-controls .touch-btn {
+  min-width: 44px;
+  min-height: 44px;
+  transform: scale(var(--touch-scale, 1));
+}
+
+.touch-look {
+  height: 44px;
+}
+
+@media (max-width: 390px) {
+  .touch-steer {
+    width: 62px;
+    height: 62px;
+    font-size: 1.45rem;
+  }
+  .touch-pedal {
+    width: 60px;
+    height: 72px;
+  }
+  .touch-gas {
+    height: 84px;
+  }
+  .touch-drift {
+    width: 106px;
+    height: 44px;
+  }
+  body.mode-mobile .hud-bottom {
+    margin-bottom: 150px;
+  }
+}

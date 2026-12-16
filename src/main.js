@@ -41,5 +41,4 @@ const engine = new GameEngine(canvas, minimapCanvas, saveManager, soundManager, 
 });
 
 uiManager.attachEngine(engine);
-uiManager.renderSignInScreen();
-uiManager.showScreen('signin');
+uiManager.showScreen('menu');

@@ -569,6 +569,13 @@ export class GameEngine {
     this.sound.startEngine();
     this.sound.startMusic();
     this.callbacks.onRaceStarted?.(this.trackDef, this.cameraMode, mode);
+    if (mode === 'career' && this.trackDef.level <= 3) {
+      const isMob = this.save.getControlMode() === 'mobile';
+      const hint = isMob
+        ? `Tutorial Lv.${this.trackDef.level}: Tap GAS/BRAKE, ◀/▶ Steer, DRIFT to slide!`
+        : `Tutorial Lv.${this.trackDef.level}: W/S Drive • A/D Steer • Space Drift • V Camera`;
+      setTimeout(() => this.callbacks.onToast?.(hint, 'nearmiss'), 3400);
+    }
   }
 
   startDistanceMode() {
@@ -831,6 +838,11 @@ export class GameEngine {
 
   loop(now) {
     requestAnimationFrame(this.loop);
+    const fpsLimit = this.save.data.graphics?.fpsLimit || 0;
+    if (fpsLimit > 0 && now - this.fpsLastFrame < 1000 / fpsLimit - 1.5) {
+      return;
+    }
+    this.fpsLastFrame = now;
     const rawDt = (now - this.lastTime) / 1000;
     this.lastTime = now;
     const dt = Math.min(0.05, Math.max(0.001, rawDt));

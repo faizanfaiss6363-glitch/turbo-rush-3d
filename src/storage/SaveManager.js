@@ -151,6 +151,8 @@ const DEFAULT_SAVE = {
   controlMode: null,
   dualMode: false,
   steeringSensitivity: 1.0,
+  touchScale: 1.0,
+  touchOpacity: 0.9,
 };
 
 export class SaveManager {
@@ -172,9 +174,37 @@ export class SaveManager {
   }
 
   switchAccount(accountKey) {
+    const prevKey = this.accountKey;
+    const guestSnapshot = prevKey === 'guest' ? structuredClone(this.data) : null;
     this.accountKey = accountKey || 'guest';
     this.data = this.load();
+    if (guestSnapshot && this.accountKey !== 'guest') {
+      this.mergeGuestProgress(guestSnapshot);
+    }
     return this.data;
+  }
+
+  mergeGuestProgress(guest) {
+    if (!guest) return;
+    this.data.credits = Math.max(this.data.credits, guest.credits || 0);
+    this.data.highestCompletedLevel = Math.max(this.data.highestCompletedLevel, guest.highestCompletedLevel || 0);
+    this.data.unlockedCars = Array.from(new Set([...(this.data.unlockedCars || []), ...(guest.unlockedCars || [])]));
+    for (const [k, v] of Object.entries(guest.upgrades || {})) {
+      this.data.upgrades[k] = Math.max(this.data.upgrades[k] || 0, v || 0);
+    }
+    for (const [tid, wins] of Object.entries(guest.trackWins || {})) {
+      this.data.trackWins[tid] = Math.max(this.data.trackWins[tid] || 0, wins || 0);
+    }
+    for (const [tid, t] of Object.entries(guest.bestTimes || {})) {
+      const prev = this.data.bestTimes[tid];
+      if (prev == null || t < prev) this.data.bestTimes[tid] = t;
+    }
+    if (guest.distanceStats) {
+      this.data.distanceStats.totalKm = Math.max(this.data.distanceStats.totalKm || 0, guest.distanceStats.totalKm || 0);
+      this.data.distanceStats.bestKm = Math.max(this.data.distanceStats.bestKm || 0, guest.distanceStats.bestKm || 0);
+      this.data.distanceStats.bestScore = Math.max(this.data.distanceStats.bestScore || 0, guest.distanceStats.bestScore || 0);
+    }
+    this.save();
   }
 
   load() {

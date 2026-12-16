@@ -101,23 +101,13 @@ export class UIManager {
     this.engine.attachMultiplayer?.(this.multiplayer);
   }
 
-  requireGoogleSignIn() {
-    if (this.auth?.user?.sub) return true;
-    this.renderAccountScreen();
-    this.showScreen('account');
-    this.onToast('Sign in with Google required before racing!', 'crash');
-    return false;
-  }
-
   bindUI() {
     document.getElementById('btn-quick-race').addEventListener('click', () => {
-      if (!this.requireGoogleSignIn()) return;
       this.sound.ensureContext();
       this.engine.startRace('career');
     });
 
     document.getElementById('btn-distance-mode').addEventListener('click', () => {
-      if (!this.requireGoogleSignIn()) return;
       this.sound.ensureContext();
       this.engine.startDistanceMode();
     });
@@ -170,7 +160,6 @@ export class UIManager {
     document.getElementById('btn-owner-back').addEventListener('click', () => this.showScreen('menu'));
 
     document.getElementById('btn-garage-race').addEventListener('click', () => {
-      if (!this.requireGoogleSignIn()) return;
       this.sound.ensureContext();
       this.engine.startRace('career');
     });
@@ -258,6 +247,11 @@ export class UIManager {
       this.showScreen('garage');
     });
     document.getElementById('btn-results-menu').addEventListener('click', () => this.engine.quitToMenu());
+    document.getElementById('btn-results-signin')?.addEventListener('click', () => {
+      this.engine.loadPreviewWorld();
+      this.renderAccountScreen();
+      this.showScreen('account');
+    });
 
     document.getElementById('btn-mute-menu').addEventListener('click', () => this.toggleMute());
     document.getElementById('btn-mute-hud').addEventListener('click', () => this.toggleMute());
@@ -323,6 +317,12 @@ export class UIManager {
       dualBtn.textContent = isDual ? 'Portrait Dual Mode: ON' : 'Portrait Dual Mode: OFF';
       dualBtn.classList.toggle('hidden', !isMobile);
     }
+
+    const mobEl = document.getElementById('mobile-controls');
+    if (mobEl) {
+      mobEl.style.setProperty('--touch-scale', String(this.save.data.touchScale ?? 1.0));
+      mobEl.style.setProperty('--touch-opacity', String(this.save.data.touchOpacity ?? 0.9));
+    }
   }
 
   toggleMute() {
@@ -366,20 +366,25 @@ export class UIManager {
       acctEl.textContent = this.auth?.user?.name ? this.auth.user.name.split(' ')[0] : 'Guest';
     }
 
+    const lvl = this.save.data.highestCompletedLevel || 0;
     const onlineBadge = document.getElementById('badge-online-lock');
+    const onlineBar = document.getElementById('bar-online-prog');
+    if (onlineBar) onlineBar.style.width = `${Math.min(100, Math.round((lvl / 15) * 100))}%`;
     if (this.save.isOnlineUnlocked()) {
-      onlineBadge.textContent = '✓ OPEN';
+      onlineBadge.textContent = '✓ UNLOCKED';
       onlineBadge.style.color = '#4ade80';
     } else {
-      onlineBadge.textContent = `🔒 Lv.15 (${this.save.data.highestCompletedLevel}/15)`;
+      onlineBadge.textContent = `Unlocks at Lv.15 (${lvl}/15)`;
     }
 
     const owBadge = document.getElementById('badge-ow-lock');
+    const owBar = document.getElementById('bar-ow-prog');
+    if (owBar) owBar.style.width = `${Math.min(100, Math.round((lvl / 31) * 100))}%`;
     if (this.save.isOpenWorldUnlocked()) {
-      owBadge.textContent = '✓ OPEN';
+      owBadge.textContent = '✓ UNLOCKED';
       owBadge.style.color = '#4ade80';
     } else {
-      owBadge.textContent = `🔒 Race 31 (${this.save.data.highestCompletedLevel}/31)`;
+      owBadge.textContent = `Unlocks at Race 31 (${lvl}/31)`;
     }
   }
 
@@ -1069,6 +1074,14 @@ export class UIManager {
           <input id="gfx-steer-sens" type="range" min="0.4" max="1.6" step="0.1" value="${this.save.getSteeringSensitivity()}" />
         </div>
         <div class="setting-row">
+          <span>Touch Control Size (${Math.round((this.save.data.touchScale ?? 1.0) * 100)}%)</span>
+          <input id="gfx-touch-scale" type="range" min="0.8" max="1.2" step="0.05" value="${this.save.data.touchScale ?? 1.0}" />
+        </div>
+        <div class="setting-row">
+          <span>Touch Control Opacity (${Math.round((this.save.data.touchOpacity ?? 0.9) * 100)}%)</span>
+          <input id="gfx-touch-opacity" type="range" min="0.4" max="1.0" step="0.05" value="${this.save.data.touchOpacity ?? 0.9}" />
+        </div>
+        <div class="setting-row">
           <span>Render Scale (${Math.round((gfx.renderScale || 1) * 100)}%)</span>
           <input id="gfx-scale" type="range" min="0.5" max="1" step="0.05" value="${gfx.renderScale || 1}" />
         </div>
@@ -1110,6 +1123,16 @@ export class UIManager {
     });
     document.getElementById('gfx-steer-sens').addEventListener('input', (e) => {
       this.save.setSteeringSensitivity(Number(e.target.value));
+    });
+    document.getElementById('gfx-touch-scale').addEventListener('input', (e) => {
+      this.save.data.touchScale = Number(e.target.value);
+      this.save.save();
+      this.applyControlModeUI();
+    });
+    document.getElementById('gfx-touch-opacity').addEventListener('input', (e) => {
+      this.save.data.touchOpacity = Number(e.target.value);
+      this.save.save();
+      this.applyControlModeUI();
     });
     document.getElementById('gfx-scale').addEventListener('input', (e) => {
       this.save.updateGraphicsSetting('renderScale', Number(e.target.value));
@@ -1328,9 +1351,15 @@ export class UIManager {
   onRaceFinished(res) {
     this.hud.classList.add('hidden');
     this.topbar.classList.remove('hidden');
-    document.getElementById('results-badge').textContent = res.isBest ? '★ NEW TRACK RECORD!' : 'RACE COMPLETE';
+    const isMilestoneUnlock = res.mode === 'career' && res.position === 1 && (res.trackLevel === 15 || res.trackLevel === 31);
+    document.getElementById('results-badge').textContent = isMilestoneUnlock
+      ? (res.trackLevel === 15 ? '🎉 ONLINE RACING UNLOCKED!' : '🎉 OPEN-WORLD MODE UNLOCKED!')
+      : res.isBest
+        ? '★ NEW TRACK RECORD!'
+        : 'RACE COMPLETE';
     document.getElementById('results-place').textContent = `${ordinal(res.position).toUpperCase()} PLACE!`;
     document.getElementById('results-subtitle').textContent = `Lv.${res.trackLevel}: ${res.trackName}`;
+    document.getElementById('results-signin-prompt')?.classList.toggle('hidden', Boolean(this.auth?.user?.sub));
     document.getElementById('res-time').textContent = formatTime(res.time);
     document.getElementById('res-nearmisses').textContent = String(res.nearMisses);
     document.getElementById('res-prize').textContent = `+${res.prize} CR`;
@@ -1378,6 +1407,7 @@ export class UIManager {
     document.getElementById('res-prize').textContent = `${res.score} PTS`;
     document.getElementById('res-bonus').textContent = res.valid ? 'Submitting to Global Leaderboard...' : res.reason;
     document.getElementById('res-total').textContent = `+${res.earned} CR`;
+    document.getElementById('results-signin-prompt')?.classList.toggle('hidden', Boolean(this.auth?.user?.sub));
     this.screens.results.classList.add('active');
     this.refreshMenuSummary();
 
