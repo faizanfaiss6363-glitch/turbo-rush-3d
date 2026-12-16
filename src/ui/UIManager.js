@@ -709,6 +709,7 @@ export class UIManager {
         if (this.save.spendCredits(status.creditsReq)) {
           this.save.unlockCar(car.id);
           this.save.setSelectedCar(car.id);
+          this.sound.playPurchase();
           this.engine.loadPreviewWorld();
           this.renderGarage();
         }
@@ -743,6 +744,7 @@ export class UIManager {
         if (!maxed && this.save.spendCredits(cost)) {
           this.save.data.upgrades[upg.id] = lvl + 1;
           this.save.save();
+          this.sound.playPurchase();
           this.engine.loadPreviewWorld();
           this.renderGarage();
         }
@@ -1146,12 +1148,16 @@ export class UIManager {
           <input id="aud-master" type="range" min="0" max="1" step="0.05" value="${audio.masterVolume}" />
         </div>
         <div class="setting-row">
-          <span>Music Volume</span>
-          <input id="aud-music" type="range" min="0" max="1" step="0.05" value="${audio.musicVolume}" />
+          <span>Engine Volume</span>
+          <input id="aud-engine" type="range" min="0" max="1" step="0.05" value="${audio.engineVolume ?? 0.85}" />
         </div>
         <div class="setting-row">
-          <span>SFX &amp; Engine Volume</span>
+          <span>Effects Volume</span>
           <input id="aud-sfx" type="range" min="0" max="1" step="0.05" value="${audio.sfxVolume}" />
+        </div>
+        <div class="setting-row">
+          <span>Music Volume</span>
+          <input id="aud-music" type="range" min="0" max="1" step="0.05" value="${audio.musicVolume}" />
         </div>
       </div>
     `;
@@ -1193,12 +1199,13 @@ export class UIManager {
 
     const syncAudio = () => {
       this.save.data.audio.masterVolume = Number(document.getElementById('aud-master').value);
+      this.save.data.audio.engineVolume = Number(document.getElementById('aud-engine').value);
       this.save.data.audio.musicVolume = Number(document.getElementById('aud-music').value);
       this.save.data.audio.sfxVolume = Number(document.getElementById('aud-sfx').value);
       this.save.save();
       this.sound.setVolumes(this.save.data.audio);
     };
-    ['aud-master', 'aud-music', 'aud-sfx'].forEach((id) => {
+    ['aud-master', 'aud-engine', 'aud-music', 'aud-sfx'].forEach((id) => {
       document.getElementById(id).addEventListener('input', syncAudio);
     });
   }

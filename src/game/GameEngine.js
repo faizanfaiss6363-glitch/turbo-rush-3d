@@ -781,6 +781,7 @@ export class GameEngine {
 
     this.trackDef = trackDef;
     this.sound.setCarClass(carDef.carClass);
+    this.sound.setCarProfile(carDef.id);
 
     this.track = new TrackBuilder(trackDef, this.save.data.graphics);
     this.worldGroup.add(this.track.group);
@@ -828,6 +829,7 @@ export class GameEngine {
     this.countdownTimer = 3.2;
     this.lastCountdownDigit = -1;
     this.sound.startEngine();
+    this.sound.playEngineStartup();
     this.sound.startMusic();
     this.callbacks.onRaceStarted?.(this.trackDef, this.cameraMode, mode);
     if (mode === 'career' && this.trackDef.level <= 3) {
@@ -1291,7 +1293,17 @@ export class GameEngine {
     }
 
     this.updateWeatherParticles(dt);
-    this.sound.updateEngine(this.player.speed / this.player.stats.topSpeed, true, this.cameraMode === 'cockpit');
+    this.sound.updateEngine(
+      this.player.speed / this.player.stats.topSpeed,
+      true,
+      this.cameraMode === 'cockpit',
+      {
+        throttle: this.input.up,
+        braking: this.input.down || this.input.handbrake,
+        drifting: this.player.drifting,
+        rearView: this.input.lookBack,
+      }
+    );
     this.player.updateCamera(this.camera, dt, { ...this.input, allowShake });
     this.updateSunFollow();
     this.renderMinimap();

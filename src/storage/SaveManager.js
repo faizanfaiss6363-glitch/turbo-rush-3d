@@ -145,6 +145,7 @@ const DEFAULT_SAVE = {
   audio: {
     muted: false,
     masterVolume: 0.85,
+    engineVolume: 0.85,
     musicVolume: 0.45,
     sfxVolume: 0.85,
   },
