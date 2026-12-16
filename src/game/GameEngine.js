@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { CARS, TRACKS, getEffectiveCarStats } from '../data/catalog.js';
 import { DISTANCE_SCORING_RULES } from '../data/rulesRegistry.js';
+import { ECONOMY_CONFIG, getNearMissRaceCap } from '../data/economyConfig.js';
 import { TrackBuilder } from './TrackBuilder.js';
 import { PlayerCar } from './PlayerCar.js';
 import { TrafficManager } from './TrafficManager.js';
@@ -755,7 +756,8 @@ export class GameEngine {
     this.sound.playFinish();
 
     const pos = this.rivals.getPlayerPosition(this.player.unwrappedS);
-    const prize = this.trackDef.prizes[pos - 1] ?? 100;
+    const consolation = this.trackDef.prizes[this.trackDef.prizes.length - 1] ?? ECONOMY_CONFIG.minConsolationCredits;
+    const prize = this.trackDef.prizes[pos - 1] ?? consolation;
     const totalEarned = prize + this.nearMissCredits;
 
     this.save.addCredits(totalEarned);
@@ -971,20 +973,24 @@ export class GameEngine {
     if (trafficEvents.nearMisses > 0) {
       for (let i = 0; i < trafficEvents.nearMisses; i++) {
         this.nearMissCount += 1;
-        this.nearMissCombo = Math.min(4, this.nearMissCombo + 1);
+        this.nearMissCombo = Math.min(ECONOMY_CONFIG.nearMiss.maxCombo, this.nearMissCombo + 1);
         this.comboTimer = 4.0;
         if (this.state === 'distance') {
           this.distanceScore += DISTANCE_SCORING_RULES.nearMissPoints * this.nearMissCombo;
           this.sound.playNearMiss();
           this.callbacks.onToast?.(`NEAR MISS x${this.nearMissCombo}! +${DISTANCE_SCORING_RULES.nearMissPoints * this.nearMissCombo} PTS`, 'nearmiss');
         } else {
-          const bonus = 100 + (this.nearMissCombo - 1) * 50;
+          const cap = getNearMissRaceCap(this.trackDef.prizes[0]);
+          const rawBonus =
+            ECONOMY_CONFIG.nearMiss.baseCredits +
+            (this.nearMissCombo - 1) * ECONOMY_CONFIG.nearMiss.comboStepCredits;
+          const remaining = Math.max(0, cap - this.nearMissCredits);
+          const bonus = Math.min(rawBonus, remaining);
           this.nearMissCredits += bonus;
           this.sound.playNearMiss();
-          const label =
-            this.nearMissCombo > 1
-              ? `NEAR MISS x${this.nearMissCombo}! +${bonus} CR`
-              : `NEAR MISS! +${bonus} CR`;
+          const label = bonus > 0
+            ? (this.nearMissCombo > 1 ? `NEAR MISS x${this.nearMissCombo}! +${bonus} CR` : `NEAR MISS! +${bonus} CR`)
+            : `NEAR MISS x${this.nearMissCombo}! (Max ${cap} CR cap reached)`;
           this.callbacks.onToast?.(label, 'nearmiss');
         }
       }

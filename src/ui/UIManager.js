@@ -702,13 +702,15 @@ export class UIManager {
       carList.appendChild(card);
     });
 
+    const selectedCar = getCarById(this.save.data.selectedCarId);
     const upgradeList = document.getElementById('upgrade-list');
     upgradeList.innerHTML = '';
     UPGRADES.forEach((upg) => {
       const lvl = this.save.data.upgrades[upg.id] || 0;
       const maxed = lvl >= upg.maxLevel;
-      const cost = getUpgradeCost(upg, lvl);
+      const cost = getUpgradeCost(upg, lvl, selectedCar);
       const canAfford = this.save.data.credits >= cost;
+      const shortfall = Math.max(0, cost - this.save.data.credits);
 
       const row = document.createElement('div');
       row.className = 'upgrade-card';
@@ -716,9 +718,10 @@ export class UIManager {
         <div>
           <strong>${upg.name} <span class="lvl-pill">Lv.${lvl}/${upg.maxLevel}</span></strong>
           <p class="car-tag">${upg.description}</p>
+          ${!maxed && !canAfford ? `<p class="car-tag" style="color:#fca5a5;">Need ${shortfall.toLocaleString()} more CR</p>` : ''}
         </div>
-        <button class="btn ${maxed ? 'btn-ghost' : 'btn-primary'} btn-sm" ${maxed || !canAfford ? 'disabled' : ''}>
-          ${maxed ? 'MAXED' : `Upgrade (${cost} CR)`}
+        <button class="btn ${maxed ? 'btn-ghost' : canAfford ? 'btn-primary' : 'btn-secondary'} btn-sm" ${maxed || !canAfford ? 'disabled' : ''}>
+          ${maxed ? 'MAXED' : canAfford ? `Upgrade (${cost.toLocaleString()} CR)` : `Need ${cost.toLocaleString()} CR`}
         </button>
       `;
       row.querySelector('button').addEventListener('click', () => {

@@ -1,4 +1,5 @@
 import { BackendClient } from '../network/BackendClient.js';
+import { ECONOMY_CONFIG } from '../data/economyConfig.js';
 
 const SAVE_KEY = 'turbo_rush_3d_save_v2';
 
@@ -95,7 +96,7 @@ export const GRAPHICS_PRESETS = {
 };
 
 const DEFAULT_SAVE = {
-  credits: 300,
+  credits: ECONOMY_CONFIG.startingCredits,
   highestCompletedLevel: 0, // 0..31 (15 unlocks Online, 31 unlocks Open-World)
   unlockedCars: ['apex_gt', 'volt_drift'],
   selectedCarId: 'apex_gt',

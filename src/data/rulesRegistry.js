@@ -1,6 +1,7 @@
 import { CARS } from './cars.js';
 import { TRACKS } from './tracks.js';
 import { UPGRADES } from './upgrades.js';
+import { ECONOMY_CONFIG } from './economyConfig.js';
 
 /**
  * PROJECT SENTINEL — AUTHORITATIVE GAME RULES & PHYSICS REGISTRY
@@ -35,11 +36,11 @@ export const CHARACTER_LIMITS = {
 
 export const DISTANCE_SCORING_RULES = {
   basePointsPerMeter: 0.5,
-  nearMissPoints: 120,
+  nearMissPoints: ECONOMY_CONFIG.distanceMode.nearMissPoints,
   cleanDriveBonusPerSec: 12,
   maxAllowedSpeedMargin: 1.06, // 6% tolerance for downhill/slipstream/latency
-  maxCreditsPerRun: 2500,       // Anti-exploit cap per distance run
-  creditsPer1000Score: 45,      // Intentionally tough credit earn rate
+  maxCreditsPerRun: ECONOMY_CONFIG.distanceMode.maxCreditsPerRun,
+  creditsPer1000Score: ECONOMY_CONFIG.distanceMode.creditsPer1000Score,
 };
 
 export const POLICE_RULES = {

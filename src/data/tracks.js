@@ -1,4 +1,5 @@
 // 30 Career Tracks + Race 31 Grand Endurance Finale
+import { getTrackPrizes } from './economyConfig.js';
 
 const THEMES = {
   coast: {
@@ -159,12 +160,7 @@ export const TRACKS = [
       trafficMinSpeed: s.minSpd,
       trafficMaxSpeed: s.maxSpd,
       rivalPace: s.pace,
-      prizes: [
-        s.prize,
-        Math.round(s.prize * 0.65),
-        Math.round(s.prize * 0.42),
-        Math.round(s.prize * 0.24),
-      ],
+      prizes: getTrackPrizes(s.level),
       bannerGradient: themeObj.bannerGradient,
       skyColor: themeObj.skyColor,
       fogColor: themeObj.fogColor,
@@ -192,7 +188,7 @@ export const TRACKS = [
     trafficMinSpeed: 33,
     trafficMaxSpeed: 54,
     rivalPace: 1.18,
-    prizes: [12000, 7500, 4500, 2500],
+    prizes: getTrackPrizes(31),
     bannerGradient: 'linear-gradient(90deg, #facc15, #ef4444, #8b5cf6)',
     skyColor: 0x050816,
     fogColor: 0x0f172a,

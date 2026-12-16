@@ -1,4 +1,6 @@
-export const CARS = [
+import { ECONOMY_CONFIG } from './economyConfig.js';
+
+const RAW_CARS = [
   {
     id: 'apex_gt',
     name: 'Apex GT',
@@ -390,3 +392,11 @@ export const CARS = [
     ratings: { speed: 100, accel: 98, handling: 96, braking: 97, durability: 85 },
   },
 ];
+
+export const CARS = RAW_CARS.map((car) => ({
+  ...car,
+  unlockRequirement: {
+    ...car.unlockRequirement,
+    credits: ECONOMY_CONFIG.carPrices[car.id] ?? car.unlockRequirement.credits,
+  },
+}));
