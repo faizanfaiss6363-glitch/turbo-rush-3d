@@ -1065,6 +1065,10 @@ export class UIManager {
           <input id="gfx-dual-mode" type="checkbox" ${this.save.isDualMode() ? 'checked' : ''} />
         </div>
         <div class="setting-row">
+          <span>Steering Sensitivity (${Math.round(this.save.getSteeringSensitivity() * 100)}%)</span>
+          <input id="gfx-steer-sens" type="range" min="0.4" max="1.6" step="0.1" value="${this.save.getSteeringSensitivity()}" />
+        </div>
+        <div class="setting-row">
           <span>Render Scale (${Math.round((gfx.renderScale || 1) * 100)}%)</span>
           <input id="gfx-scale" type="range" min="0.5" max="1" step="0.05" value="${gfx.renderScale || 1}" />
         </div>
@@ -1103,6 +1107,9 @@ export class UIManager {
       this.save.setDualMode(e.target.checked);
       this.applyControlModeUI();
       this.engine?.applyGraphicsSettings();
+    });
+    document.getElementById('gfx-steer-sens').addEventListener('input', (e) => {
+      this.save.setSteeringSensitivity(Number(e.target.value));
     });
     document.getElementById('gfx-scale').addEventListener('input', (e) => {
       this.save.updateGraphicsSetting('renderScale', Number(e.target.value));

@@ -314,8 +314,8 @@ export class DistanceModeEngine {
     const steerInput = (input.left ? 1 : 0) - (input.right ? 1 : 0);
     const handbrake = Boolean(input.handbrake);
 
-    // Smooth progressive steering ramp so taps make clean lane changes
-    this.steerAngle += (steerInput - this.steerAngle) * Math.min(1, dt * 6.5);
+    const sens = this.save.getSteeringSensitivity ? this.save.getSteeringSensitivity() : 1.0;
+    this.steerAngle += (steerInput - this.steerAngle) * Math.min(1, dt * 14);
 
     // Distance-based speed boost challenge (+up to 15% top speed at high distance)
     const km = this.distanceMeters / 1000;
@@ -337,27 +337,19 @@ export class DistanceModeEngine {
     }
     this.speed = Math.max(-14, Math.min(effectiveTopSpeed, this.speed));
 
-    const speedFactor = Math.min(1, Math.abs(this.speed) / 14);
-    const highSpeedStability = 1 - Math.min(0.45, (Math.abs(this.speed) / effectiveTopSpeed) * 0.45);
+    const speedFactor = Math.min(1, Math.abs(this.speed) / 10);
     const revSign = this.speed >= -0.2 ? 1 : -1;
     this.drifting = Boolean(handbrake && Math.abs(this.speed) > 14 && Math.abs(steerInput) > 0.1);
-    const yawRate =
-      this.steerAngle *
-      1.15 *
-      this.stats.handling *
-      speedFactor *
-      highSpeedStability *
-      (this.drifting ? 1.3 : 1.0) *
-      revSign;
-    this.yaw = Math.max(-0.42, Math.min(0.42, this.yaw + yawRate * dt));
-    // Smooth self-centering back straight down the highway when not steering
-    if (Math.abs(steerInput) < 0.05) {
-      this.yaw *= Math.pow(0.06, dt);
-    }
 
-    const fwd = new THREE.Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw));
-    this.pos.addScaledVector(fwd, this.speed * dt);
+    // Crisp direct highway lateral control: moves cleanly while held, stops sideways drift immediately on release
+    const lateralSpeed = 13.5 * sens * this.stats.handling * speedFactor * (this.drifting ? 1.25 : 1.0) * revSign;
+    this.pos.x += steerInput * lateralSpeed * dt;
+    this.pos.z += this.speed * dt;
     this.distanceMeters = Math.max(this.distanceMeters, this.pos.z);
+
+    // Visual-only subtle yaw tilt (snaps back straight immediately when released)
+    const targetYaw = steerInput * 0.18 * speedFactor * revSign;
+    this.yaw += (targetYaw - this.yaw) * Math.min(1, dt * (Math.abs(steerInput) > 0.05 ? 10 : 16));
 
     // Guardrail collision (gentle scrape penalty)
     const maxX = ROAD_HALF_WIDTH - 1.1;

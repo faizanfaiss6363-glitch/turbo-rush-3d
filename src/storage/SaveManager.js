@@ -150,6 +150,7 @@ const DEFAULT_SAVE = {
   muted: false,
   controlMode: null,
   dualMode: false,
+  steeringSensitivity: 1.0,
 };
 
 export class SaveManager {
@@ -405,6 +406,15 @@ export class SaveManager {
 
   setDualMode(enabled) {
     this.data.dualMode = Boolean(enabled);
+    this.save();
+  }
+
+  getSteeringSensitivity() {
+    return this.data.steeringSensitivity ?? 1.0;
+  }
+
+  setSteeringSensitivity(val) {
+    this.data.steeringSensitivity = Math.max(0.4, Math.min(1.8, Number(val) || 1.0));
     this.save();
   }
 }
