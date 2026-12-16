@@ -826,6 +826,8 @@ export class GameEngine {
 
     this.state = 'countdown';
     this.prevActiveState = 'racing';
+    const tag = document.querySelector('.minimap-tag');
+    if (tag) tag.textContent = 'TRACK MAP';
     this.countdownTimer = 3.2;
     this.lastCountdownDigit = -1;
     this.sound.startEngine();
@@ -864,6 +866,9 @@ export class GameEngine {
     this.scene.fog = new THREE.Fog(0x1e293b, 140, 420);
     this.hemiLight.intensity = 0.85;
     this.sunLight.intensity = 1.25;
+    this.buildSkyDome({ timeOfDay: 'sunset', weather: 'sunny' });
+    const tag = document.querySelector('.minimap-tag');
+    if (tag) tag.textContent = 'HIGHWAY MAP';
 
     this.distanceEngine = new DistanceModeEngine(
       this.scene,
@@ -1009,6 +1014,100 @@ export class GameEngine {
     ctx.lineWidth = 2;
     ctx.strokeStyle = '#ffffff';
     ctx.stroke();
+  }
+
+  renderDistanceMinimap() {
+    if (!this.distanceEngine || !this.minimapCtx) return;
+    const ctx = this.minimapCtx;
+    const w = this.minimapCanvas.width;
+    const h = this.minimapCanvas.height;
+    const eng = this.distanceEngine;
+
+    ctx.clearRect(0, 0, w, h);
+
+    const roadLeft = 22;
+    const roadW = w - 44;
+    const roadHalf = 11.2;
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+    ctx.fillRect(0, 0, w, h);
+
+    ctx.fillStyle = '#1e293b';
+    ctx.fillRect(roadLeft, 4, roadW, h - 8);
+
+    // Shoulder lines
+    ctx.fillStyle = '#e2e8f0';
+    ctx.fillRect(roadLeft, 4, 2, h - 8);
+    ctx.fillRect(roadLeft + roadW - 2, 4, 2, h - 8);
+
+    // Center double yellow
+    ctx.fillStyle = '#eab308';
+    ctx.fillRect(w * 0.5 - 2, 4, 1.5, h - 8);
+    ctx.fillRect(w * 0.5 + 0.5, 4, 1.5, h - 8);
+
+    // Scrolling dashed lane dividers
+    const viewAhead = 220;
+    const viewBehind = 25;
+    const totalRange = viewAhead + viewBehind;
+    const toY = (dz) => h - 10 - ((dz + viewBehind) / totalRange) * (h - 18);
+    const toX = (worldX) => roadLeft + ((worldX + roadHalf) / (roadHalf * 2)) * roadW;
+
+    const scrollOffset = eng.pos.z % 24;
+    ctx.fillStyle = 'rgba(248, 250, 252, 0.45)';
+    for (let dz = -24 - scrollOffset; dz < viewAhead; dz += 24) {
+      const y = toY(dz);
+      ctx.fillRect(roadLeft + roadW * 0.25 - 1, y, 2, 7);
+      ctx.fillRect(roadLeft + roadW * 0.75 - 1, y, 2, 7);
+    }
+
+    // Next 1 km milestone line
+    const nextKmZ = (Math.floor(eng.pos.z / 1000) + 1) * 1000;
+    const kmDz = nextKmZ - eng.pos.z;
+    if (kmDz >= -viewBehind && kmDz <= viewAhead) {
+      const ky = toY(kmDz);
+      ctx.fillStyle = 'rgba(34, 211, 238, 0.85)';
+      ctx.fillRect(roadLeft, ky - 1, roadW, 2);
+      ctx.font = 'bold 9px sans-serif';
+      ctx.fillText(`${Math.round(nextKmZ / 1000)}KM`, 2, ky + 3);
+    }
+
+    // Upcoming obstacles & traffic
+    for (const obs of eng.obstacles) {
+      const dz = obs.z - eng.pos.z;
+      if (dz < -viewBehind || dz > viewAhead) continue;
+      const oy = toY(dz);
+      const ox = toX(obs.x);
+      const ow = Math.max(6, (obs.hw * 2 / (roadHalf * 2)) * roadW);
+      const oh = Math.max(4, (obs.hd * 2 / totalRange) * (h - 18));
+
+      if (obs.type === 'traffic') {
+        ctx.fillStyle = '#38bdf8';
+        ctx.fillRect(ox - ow * 0.5, oy - oh * 0.5, ow, oh);
+      } else if (obs.type === 'barrier') {
+        ctx.fillStyle = '#ef4444';
+        ctx.fillRect(ox - ow * 0.5, oy - 3, ow, 6);
+      } else {
+        ctx.fillStyle = '#f97316';
+        ctx.fillRect(ox - ow * 0.5, oy - 3, ow, 6);
+      }
+    }
+
+    // Player car marker
+    const px = toX(eng.pos.x);
+    const py = toY(0);
+    ctx.save();
+    ctx.translate(px, py);
+    ctx.rotate(-eng.yaw * 0.7);
+    ctx.beginPath();
+    ctx.moveTo(0, -6);
+    ctx.lineTo(5, 5);
+    ctx.lineTo(-5, 5);
+    ctx.closePath();
+    ctx.fillStyle = '#facc15';
+    ctx.fill();
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    ctx.restore();
   }
 
   finishRace() {
@@ -1188,6 +1287,10 @@ export class GameEngine {
 
     if (this.state === 'distance' && this.distanceEngine) {
       this.distanceEngine.update(dt, this.input, this.camera);
+      if (this.skyGroup) {
+        this.skyGroup.position.set(this.distanceEngine.pos.x, 0, this.distanceEngine.pos.z);
+      }
+      this.renderDistanceMinimap();
       this.renderFrame();
       return;
     }

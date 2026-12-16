@@ -172,7 +172,12 @@ export class DistanceModeEngine {
         chunk.add(rail);
       });
 
-      // Streetlights & roadside trees every 40m
+      // Streetlights & roadside scenery every 40m
+      const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c4033, roughness: 0.9 });
+      const leafMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.85 });
+      const bldgMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.7, metalness: 0.25 });
+      const winMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+
       for (let lz = 20; lz < CHUNK_LEN; lz += 40) {
         [-1, 1].forEach((side) => {
           const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 6.2, 6), postMat);
@@ -182,7 +187,47 @@ export class DistanceModeEngine {
           const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.16, 0.35), lampMat);
           lamp.position.set(side * (ROAD_HALF_WIDTH + 0.8), 6.15, lz);
           chunk.add(lamp);
+
+          // Roadside trees
+          const treeX = side * (ROAD_HALF_WIDTH + 6.5 + ((lz + i * 17) % 5));
+          const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.3, 2.2, 6), trunkMat);
+          trunk.position.set(treeX, 1.1, lz + 10);
+          chunk.add(trunk);
+          const crown = new THREE.Mesh(new THREE.ConeGeometry(1.7, 4.2, 7), leafMat);
+          crown.position.set(treeX, 3.8, lz + 10);
+          chunk.add(crown);
         });
+      }
+
+      // Distant highway skyline buildings (1 pair per chunk)
+      [-1, 1].forEach((side, sIdx) => {
+        const bh = 14 + ((i + sIdx) % 3) * 8;
+        const bw = 9 + ((i + sIdx) % 2) * 4;
+        const bldg = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, 14), bldgMat);
+        bldg.position.set(side * (ROAD_HALF_WIDTH + 22), bh * 0.5 - 0.05, CHUNK_LEN * 0.5);
+        chunk.add(bldg);
+
+        const strip = new THREE.Mesh(new THREE.BoxGeometry(0.3, bh * 0.72, 10), winMat);
+        strip.position.set(side * (ROAD_HALF_WIDTH + 22 - bw * 0.5 - 0.1), bh * 0.5, CHUNK_LEN * 0.5);
+        chunk.add(strip);
+      });
+
+      // Overhead highway gantry arch on every other chunk
+      if (i % 2 === 0) {
+        [-ROAD_HALF_WIDTH - 0.8, ROAD_HALF_WIDTH + 0.8].forEach((px) => {
+          const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.45, 7.6, 0.45), postMat);
+          pillar.position.set(px, 3.8, 12);
+          chunk.add(pillar);
+        });
+        const beam = new THREE.Mesh(new THREE.BoxGeometry(ROAD_HALF_WIDTH * 2 + 2.2, 0.9, 0.5), postMat);
+        beam.position.set(0, 7.4, 12);
+        chunk.add(beam);
+        const sign = new THREE.Mesh(
+          new THREE.BoxGeometry(9.5, 1.7, 0.25),
+          new THREE.MeshStandardMaterial({ color: 0x065f46, roughness: 0.5 })
+        );
+        sign.position.set(0, 7.4, 11.7);
+        chunk.add(sign);
       }
 
       this.group.add(chunk);
