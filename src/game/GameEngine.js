@@ -445,13 +445,13 @@ export class GameEngine {
       const avgFps = this.fpsFrames / this.fpsAccum;
       this.fpsFrames = 0;
       this.fpsAccum = 0;
-      const preset = this.save.data.graphicsPreset || 'high';
+      const preset = this.save.data.graphics?.preset || 'high';
       if (this.state !== 'menu' && avgFps < 30 && preset !== 'low') {
         this.lowFpsStreak += 1;
         if (this.lowFpsStreak >= 4) {
           this.lowFpsStreak = 0;
           const next = preset === 'ultra' ? 'high' : preset === 'high' ? 'medium' : 'low';
-          this.save.setGraphicsPreset(next);
+          this.save.applyGraphicsPreset(next);
           this.applyGraphicsSettings();
           this.callbacks.onToast?.(`Auto-Quality: Switched to ${next.toUpperCase()} for smoother FPS`, 'nearmiss');
         }
@@ -603,7 +603,7 @@ export class GameEngine {
     skyGroup.add(sunDisc);
 
     // Lightweight drifting clouds (fewer on Low quality)
-    const cloudCount = this.save.data.graphicsPreset === 'low' ? 6 : 14;
+    const cloudCount = this.save.data.graphics?.preset === 'low' ? 6 : 14;
     const cloudMat = new THREE.MeshBasicMaterial({
       color: isNight ? 0x334155 : isSunset ? 0xfdba74 : 0xf8fafc,
       transparent: true,
@@ -1116,13 +1116,13 @@ export class GameEngine {
       const avgFps = this.fpsFrames / this.fpsAccum;
       this.fpsFrames = 0;
       this.fpsAccum = 0;
-      const preset = this.save.data.graphicsPreset || 'high';
+      const preset = this.save.data.graphics?.preset || 'high';
       if (this.state !== 'menu' && avgFps < 30 && preset !== 'low') {
         this.lowFpsStreak += 1;
         if (this.lowFpsStreak >= 4) {
           this.lowFpsStreak = 0;
           const next = preset === 'ultra' ? 'high' : preset === 'high' ? 'medium' : 'low';
-          this.save.setGraphicsPreset(next);
+          this.save.applyGraphicsPreset(next);
           this.applyGraphicsSettings();
           this.callbacks.onToast?.(`Auto-Quality: Switched to ${next.toUpperCase()} for smoother FPS`, 'nearmiss');
         }
