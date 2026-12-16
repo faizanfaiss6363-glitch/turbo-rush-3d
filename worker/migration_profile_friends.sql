@@ -1,25 +1,23 @@
-ALTER TABLE players ADD COLUMN uid TEXT;
-ALTER TABLE players ADD COLUMN favorite_car TEXT NOT NULL DEFAULT 'c01';
-ALTER TABLE players ADD COLUMN near_misses INTEGER NOT NULL DEFAULT 0;
-ALTER TABLE players ADD COLUMN current_room_code TEXT;
-
-CREATE UNIQUE INDEX IF NOT EXISTS idx_players_uid ON players(uid);
+DROP TABLE IF EXISTS friend_requests;
+DROP TABLE IF EXISTS friendships;
+DROP TABLE IF EXISTS blocked_players;
+DROP TABLE IF EXISTS race_invites;
 
 CREATE TABLE IF NOT EXISTS friend_requests (
   id TEXT PRIMARY KEY,
-  sender_id TEXT NOT NULL,
-  receiver_id TEXT NOT NULL,
+  from_player_id TEXT NOT NULL,
+  to_player_id TEXT NOT NULL,
   status TEXT NOT NULL DEFAULT 'pending',
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   expires_at TEXT NOT NULL,
-  UNIQUE(sender_id, receiver_id)
+  UNIQUE(from_player_id, to_player_id)
 );
 
 CREATE TABLE IF NOT EXISTS friendships (
-  player_a TEXT NOT NULL,
-  player_b TEXT NOT NULL,
+  player_a_id TEXT NOT NULL,
+  player_b_id TEXT NOT NULL,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
-  PRIMARY KEY (player_a, player_b)
+  PRIMARY KEY (player_a_id, player_b_id)
 );
 
 CREATE TABLE IF NOT EXISTS blocked_players (
@@ -31,8 +29,8 @@ CREATE TABLE IF NOT EXISTS blocked_players (
 
 CREATE TABLE IF NOT EXISTS race_invites (
   id TEXT PRIMARY KEY,
-  sender_id TEXT NOT NULL,
-  receiver_id TEXT NOT NULL,
+  from_player_id TEXT NOT NULL,
+  to_player_id TEXT NOT NULL,
   room_code TEXT NOT NULL,
   track_id TEXT NOT NULL DEFAULT 't01',
   status TEXT NOT NULL DEFAULT 'pending',

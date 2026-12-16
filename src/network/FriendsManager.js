@@ -98,18 +98,19 @@ export class FriendsManager {
 
     if (!res.ok) {
       if (!silent) {
-        this.error = res.error || 'Unable to load friends right now.';
+        this.error = res.data?.error || res.error || 'Unable to load friends right now.';
       }
       this.onUpdate?.();
       return { ok: false, error: this.error };
     }
 
+    const d = res.data || {};
     this.error = '';
-    this.friends = Array.isArray(res.friends) ? res.friends : [];
-    this.incomingRequests = Array.isArray(res.incomingRequests) ? res.incomingRequests : [];
-    this.outgoingRequests = Array.isArray(res.outgoingRequests) ? res.outgoingRequests : [];
-    this.blocked = Array.isArray(res.blocked) ? res.blocked : [];
-    this.incomingInvites = Array.isArray(res.incomingInvites) ? res.incomingInvites : [];
+    this.friends = Array.isArray(d.friends) ? d.friends : [];
+    this.incomingRequests = Array.isArray(d.incomingRequests) ? d.incomingRequests : [];
+    this.outgoingRequests = Array.isArray(d.outgoingRequests) ? d.outgoingRequests : [];
+    this.blocked = Array.isArray(d.blocked) ? d.blocked : [];
+    this.incomingInvites = Array.isArray(d.incomingInvites) ? d.incomingInvites : [];
 
     // Sync friend count into local save cache
     if (this.save.data.social) {
@@ -145,10 +146,10 @@ export class FriendsManager {
 
     const res = await BackendClient.sendFriendRequest(token, check.uid);
     if (!res.ok) {
-      return { ok: false, error: res.error || 'Failed to send friend request.' };
+      return { ok: false, error: res.data?.error || res.error || 'Failed to send friend request.' };
     }
 
-    this.lastNotice = res.message || `Friend request sent to ${check.uid}.`;
+    this.lastNotice = res.data?.message || `Friend request sent to ${check.uid}.`;
     await this.refreshState(true);
     return { ok: true, notice: this.lastNotice };
   }
@@ -159,7 +160,7 @@ export class FriendsManager {
 
     const res = await BackendClient.respondFriendRequest(token, requestId, accept);
     if (!res.ok) {
-      return { ok: false, error: res.error || 'Could not update friend request.' };
+      return { ok: false, error: res.data?.error || res.error || 'Could not update friend request.' };
     }
 
     this.lastNotice = accept ? 'Friend request accepted!' : 'Friend request declined.';
@@ -173,7 +174,7 @@ export class FriendsManager {
 
     const res = await BackendClient.cancelFriendRequest(token, requestId);
     if (!res.ok) {
-      return { ok: false, error: res.error || 'Could not cancel request.' };
+      return { ok: false, error: res.data?.error || res.error || 'Could not cancel request.' };
     }
 
     this.lastNotice = 'Friend request canceled.';
@@ -187,7 +188,7 @@ export class FriendsManager {
 
     const res = await BackendClient.removeFriend(token, targetUid);
     if (!res.ok) {
-      return { ok: false, error: res.error || 'Could not remove friend.' };
+      return { ok: false, error: res.data?.error || res.error || 'Could not remove friend.' };
     }
 
     this.lastNotice = 'Friend removed.';
@@ -201,7 +202,7 @@ export class FriendsManager {
 
     const res = await BackendClient.blockPlayer(token, targetUid);
     if (!res.ok) {
-      return { ok: false, error: res.error || 'Could not block player.' };
+      return { ok: false, error: res.data?.error || res.error || 'Could not block player.' };
     }
 
     this.lastNotice = 'Player blocked.';
@@ -219,12 +220,12 @@ export class FriendsManager {
       trackId,
     });
     if (!res.ok) {
-      return { ok: false, error: res.error || 'Failed to send race invite.' };
+      return { ok: false, error: res.data?.error || res.error || 'Failed to send race invite.' };
     }
 
-    this.lastNotice = res.message || 'Race invite sent!';
+    this.lastNotice = res.data?.message || 'Race invite sent!';
     this.onUpdate?.();
-    return { ok: true, notice: this.lastNotice, invite: res.invite };
+    return { ok: true, notice: this.lastNotice, invite: res.data?.invite };
   }
 
   async respondToRaceInvite(inviteId, accept) {
@@ -237,11 +238,11 @@ export class FriendsManager {
       accept,
     });
     if (!res.ok) {
-      return { ok: false, error: res.error || 'Could not respond to invite.' };
+      return { ok: false, error: res.data?.error || res.error || 'Could not respond to invite.' };
     }
 
     this.incomingInvites = this.incomingInvites.filter((i) => i.id !== inviteId);
     this.onUpdate?.();
-    return { ok: true, invite: res.invite };
+    return { ok: true, invite: res.data?.invite };
   }
 }

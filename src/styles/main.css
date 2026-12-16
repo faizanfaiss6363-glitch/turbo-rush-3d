@@ -1705,9 +1705,13 @@ body.mode-mobile.orientation-portrait.dual-mode.in-gameplay .touch-drift {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  max-height: 60vh;
-  overflow-y: auto;
-  -webkit-overflow-scrolling: touch;
+}
+
+@media (max-width: 720px) {
+  #btn-open-profile,
+  #btn-open-friends {
+    display: none;
+  }
 }
 
 .friend-row {

@@ -1554,7 +1554,7 @@ export class UIManager {
       if (!res.ok || !res.data?.profile) {
         body.innerHTML = `
           <div class="lb-empty">
-            <p>${escapeHtml(res.error || 'Unable to load player profile.')}</p>
+            <p>${escapeHtml(res.data?.error || res.error || 'Unable to load player profile.')}</p>
             <button id="btn-prof-back-friends" class="btn btn-secondary">← Back to Friends</button>
           </div>
         `;
@@ -1666,7 +1666,7 @@ export class UIManager {
       if (!profile.sessionToken) await this.ensureServerSession();
       const res = await BackendClient.updateUsername(profile.sessionToken || '', name, profile.country || 'US');
       if (!res.ok) {
-        status.textContent = res.error || 'Could not update display name.';
+        status.textContent = res.data?.error || res.error || 'Could not update display name.';
         return;
       }
       this.save.data.playerProfile.displayName = res.data?.username || name;
