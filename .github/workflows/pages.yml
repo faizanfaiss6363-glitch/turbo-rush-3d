@@ -29,7 +29,7 @@ jobs:
       - run: npm ci
       - run: npm run build
         env:
-          VITE_GOOGLE_CLIENT_ID: ${{ vars.VITE_GOOGLE_CLIENT_ID || '908169966673-v6d2t6ddc19lof7gpbilk6mqpnc3b318.apps.googleusercontent.com' }}
+          VITE_GOOGLE_CLIENT_ID: ${{ vars.VITE_GOOGLE_CLIENT_ID || '908169966673-798gm2qpfm62le8dj0j3v86hav1jckon.apps.googleusercontent.com' }}
           VITE_WORKER_API_URL: ${{ vars.VITE_WORKER_API_URL || '' }}
       - uses: actions/upload-pages-artifact@v3
         with:
